@@ -1,0 +1,435 @@
+"""Pontfelhő beolvasás, sűrűségbecslés, ritkítás és exportálás."""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Optional
+
+import numpy as np
+
+# A nehéz modulokat a fő szálon, induláskor töltjük be (szálbeli import a PySide-dal ütközhet).
+import laspy
+import open3d as o3d
+import pye57
+from scipy.spatial import cKDTree
+
+ProgressCb = Optional[Callable[[float, str], None]]
+
+# Formátumok, amelyeket a beépített LgsxReader (PclIO) olvas
+HELPER_EXTS = {".lgsx", ".lgs", ".pts", ".ptx", ".ptg", ".rcs", ".rcp", ".fls", ".pcd", ".xyz", ".txt", ".csv", ".asc"}
+INPUT_FILTER = (
+    "Pontfelhők (*.lgsx *.lgs *.e57 *.las *.laz *.ply *.pts *.ptx *.ptg *.rcs *.rcp *.pcd *.xyz *.txt *.csv);;"
+    "Leica LGSX (*.lgsx *.lgs);;E57 (*.e57);;LAS/LAZ (*.las *.laz);;Minden fájl (*.*)"
+)
+OUTPUT_FORMATS = {
+    "E57 (*.e57) – Cyclone-ba importálható": ".e57",
+    "LAS 1.4 (*.las)": ".las",
+    "LAZ – tömörített LAS (*.laz)": ".laz",
+    "PTS – Leica ASCII (*.pts)": ".pts",
+    "PLY (*.ply)": ".ply",
+    "XYZ szöveg (*.xyz)": ".xyz",
+}
+
+
+def _creationflags() -> int:
+    return subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+
+
+def helper_exe() -> Path:
+    """A LgsxReader.exe helye (telepített programban és fejlesztéskor is)."""
+    candidates = []
+    if hasattr(sys, "_MEIPASS"):
+        candidates.append(Path(sys._MEIPASS) / "lgsx_reader" / "LgsxReader.exe")
+    exe_dir = Path(sys.executable).parent
+    candidates.append(exe_dir / "lgsx_reader" / "LgsxReader.exe")
+    root = Path(__file__).resolve().parent.parent
+    candidates.append(root / "build" / "lgsx_reader" / "LgsxReader.exe")
+    for c in candidates:
+        if c.exists():
+            return c
+    raise FileNotFoundError("Nem található a LgsxReader.exe segédprogram (LGSX olvasó).")
+
+
+@dataclass
+class CloudInfo:
+    path: str
+    fmt: str
+    point_count: int
+    bounds: Optional[tuple] = None
+    has_colors: bool = False
+    has_intensity: bool = False
+    warnings: list = field(default_factory=list)
+
+
+@dataclass
+class PointCloud:
+    xyz: np.ndarray                      # (N,3) float64
+    rgb: Optional[np.ndarray] = None     # (N,3) uint8
+    intensity: Optional[np.ndarray] = None  # (N,) float32, 0..1
+
+    def __len__(self) -> int:
+        return int(self.xyz.shape[0])
+
+    def subset(self, idx: np.ndarray) -> "PointCloud":
+        return PointCloud(
+            self.xyz[idx],
+            None if self.rgb is None else self.rgb[idx],
+            None if self.intensity is None else self.intensity[idx],
+        )
+
+
+# --------------------------------------------------------------------------- info
+
+def read_info(path: str) -> CloudInfo:
+    ext = Path(path).suffix.lower()
+    if ext in (".las", ".laz"):
+        with laspy.open(path) as f:
+            h = f.header
+            dims = set(h.point_format.dimension_names)
+            return CloudInfo(path, f"LAS {h.version}", int(h.point_count),
+                             (*h.mins, *h.maxs), "red" in dims, "intensity" in dims)
+    if ext == ".e57":
+        e = pye57.E57(path)
+        n, mins, maxs, col, inten = 0, [], [], False, False
+        for i in range(e.scan_count):
+            sh = e.get_header(i)
+            n += sh.point_count
+            fields = set(sh.point_fields)
+            col |= "colorRed" in fields
+            inten |= "intensity" in fields
+        return CloudInfo(path, f"E57 ({e.scan_count} scan)", n, None, col, inten)
+    if ext == ".ply":
+        pc = o3d.io.read_point_cloud(path)
+        b = pc.get_axis_aligned_bounding_box()
+        return CloudInfo(path, "PLY", len(pc.points), (*b.min_bound, *b.max_bound), pc.has_colors(), False)
+    # LGSX és a többi: segédprogram
+    out = subprocess.run([str(helper_exe()), "info", path], capture_output=True, text=True,
+                         encoding="utf-8", creationflags=_creationflags())
+    if out.returncode != 0:
+        raise RuntimeError(out.stderr.strip() or f"LgsxReader hiba ({out.returncode})")
+    d = json.loads(out.stdout)
+    return CloudInfo(path, d["kind"], int(d["pointCount"]),
+                     tuple(d["bounds"]) if d.get("bounds") else None,
+                     d["hasColors"], d["hasIntensities"], d.get("warnings", []))
+
+
+# --------------------------------------------------------------------------- load
+
+def _norm_intensity(i: Optional[np.ndarray]) -> Optional[np.ndarray]:
+    if i is None or len(i) == 0:
+        return None
+    i = i.astype(np.float32)
+    lo, hi = float(np.min(i)), float(np.max(i))
+    if hi <= lo:
+        return None if hi == 0 else np.ones_like(i)
+    if lo >= 0 and hi <= 1.0:
+        return i
+    return (i - lo) / (hi - lo)
+
+
+def load_cloud(path: str, step: int = 1, progress: ProgressCb = None) -> PointCloud:
+    ext = Path(path).suffix.lower()
+    step = max(1, int(step))
+    p = progress or (lambda f, m: None)
+    p(0.0, "Beolvasás…")
+
+    if ext in (".las", ".laz"):
+        las = laspy.read(path)
+        xyz = np.vstack([las.x, las.y, las.z]).T[::step].astype(np.float64)
+        dims = set(las.point_format.dimension_names)
+        rgb = None
+        if "red" in dims:
+            c = np.vstack([las.red, las.green, las.blue]).T[::step]
+            rgb = (c >> 8).astype(np.uint8) if c.max() > 255 else c.astype(np.uint8)
+        inten = _norm_intensity(np.asarray(las.intensity)[::step]) if "intensity" in dims else None
+        pc = PointCloud(xyz, rgb, inten)
+
+    elif ext == ".e57":
+        e = pye57.E57(path)
+        xs, cs, ins = [], [], []
+        for i in range(e.scan_count):
+            p(i / max(1, e.scan_count), f"E57 scan {i + 1}/{e.scan_count}")
+            d = e.read_scan(i, colors=True, intensity=True, transform=True, ignore_missing_fields=True)
+            xs.append(np.vstack([d["cartesianX"], d["cartesianY"], d["cartesianZ"]]).T[::step])
+            if "colorRed" in d and d["colorRed"] is not None and len(d["colorRed"]):
+                cs.append(np.vstack([d["colorRed"], d["colorGreen"], d["colorBlue"]]).T[::step])
+            if "intensity" in d and d["intensity"] is not None and len(d["intensity"]):
+                ins.append(np.asarray(d["intensity"])[::step])
+        xyz = np.concatenate(xs).astype(np.float64)
+        rgb = None
+        if cs and len(cs) == len(xs):
+            c = np.concatenate(cs)
+            rgb = (c / 257).astype(np.uint8) if c.max() > 255 else c.astype(np.uint8)
+        inten = _norm_intensity(np.concatenate(ins)) if ins and len(ins) == len(xs) else None
+        pc = PointCloud(xyz, rgb, inten)
+
+    elif ext == ".ply":
+        o = o3d.io.read_point_cloud(path)
+        xyz = np.asarray(o.points)[::step].astype(np.float64)
+        rgb = (np.asarray(o.colors)[::step] * 255).round().astype(np.uint8) if o.has_colors() else None
+        pc = PointCloud(xyz, rgb, None)
+
+    else:
+        pc = _load_via_helper(path, step, p)
+
+    finite = np.isfinite(pc.xyz).all(axis=1)
+    if not finite.all():
+        pc = pc.subset(finite)
+    p(1.0, f"Beolvasva: {len(pc):,} pont".replace(",", " "))
+    return pc
+
+
+def _load_via_helper(path: str, step: int, p) -> PointCloud:
+    fd, tmp = tempfile.mkstemp(suffix=".pclb")
+    os.close(fd)
+    try:
+        proc = subprocess.Popen([str(helper_exe()), "dump", path, tmp, "--step", str(step)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", creationflags=_creationflags())
+        for line in proc.stdout:
+            parts = line.split()
+            if parts and parts[0] == "PROGRESS":
+                done, total = int(parts[1]), max(1, int(parts[2]))
+                p(min(0.95, done / total), f"LGSX dekódolás: {done:,} pont".replace(",", " "))
+        err = proc.stderr.read()
+        if proc.wait() != 0:
+            raise RuntimeError(err.strip() or "LgsxReader hiba")
+        with open(tmp, "rb") as f:
+            if f.read(4) != b"PCLB":
+                raise RuntimeError("Hibás köztes fájl")
+            np.frombuffer(f.read(4), "<i4")
+            flags = f.read(1)[0]
+            n = int(np.frombuffer(f.read(8), "<i8")[0])
+            dt = np.dtype([("x", "<f8"), ("y", "<f8"), ("z", "<f8"),
+                           ("r", "u1"), ("g", "u1"), ("b", "u1"), ("i", "<f4")])
+            rec = np.fromfile(f, dtype=dt, count=n)
+        xyz = np.empty((n, 3), np.float64)
+        xyz[:, 0], xyz[:, 1], xyz[:, 2] = rec["x"], rec["y"], rec["z"]
+        rgb = np.stack([rec["r"], rec["g"], rec["b"]], axis=1) if flags & 1 else None
+        inten = _norm_intensity(rec["i"]) if flags & 2 else None
+        return PointCloud(xyz, rgb, inten)
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
+# --------------------------------------------------------------------------- sűrűség
+
+def estimate_spacing(xyz: np.ndarray, samples: int = 24, seed: int = 0) -> float:
+    """Medián legközelebbi-szomszéd távolság (méterben, a fájl egységében).
+
+    Véletlen helyeken kis kockákat vág ki a teljes felhőből, és azokban méri a
+    szomszédos pontok távolságát, így nagy felhőn is gyors és nem torzít.
+    """
+    n = len(xyz)
+    if n < 3:
+        return 0.0
+    rng = np.random.default_rng(seed)
+    if n <= 400_000:
+        t = cKDTree(xyz)
+        q = xyz[rng.choice(n, min(n, 20_000), replace=False)]
+        d, _ = t.query(q, k=2)
+        return float(np.median(d[:, 1]))
+
+    ext = xyz.max(axis=0) - xyz.min(axis=0)
+    # kiinduló kockaméret: ennyi pont essen egy kockába nagyjából felületi eloszlásnál
+    area_guess = max(1e-9, (ext[0] * ext[1] + ext[1] * ext[2] + ext[0] * ext[2]) * 2)
+    s0 = np.sqrt(area_guess / n)
+    dists = []
+    seeds = xyz[rng.choice(n, samples, replace=False)]
+    for c in seeds:
+        h = s0 * 40
+        for _ in range(8):
+            m = np.all(np.abs(xyz - c) <= h, axis=1)
+            cnt = int(m.sum())
+            if cnt < 500:
+                h *= 2
+            elif cnt > 60_000:
+                h /= 2
+            else:
+                break
+        pts = xyz[m]
+        if len(pts) < 10:
+            continue
+        inner = np.all(np.abs(pts - c) <= h * 0.6, axis=1)
+        if inner.sum() < 5:
+            continue
+        t = cKDTree(pts)
+        d, _ = t.query(pts[inner], k=2)
+        dists.append(d[:, 1])
+    if not dists:
+        return float(s0)
+    return float(np.median(np.concatenate(dists)))
+
+
+# --------------------------------------------------------------------------- ritkítás
+
+def voxel_downsample(pc: PointCloud, voxel: float) -> PointCloud:
+    """Egy pont marad minden `voxel` élhosszú kockában (az eredeti pont, átlagolás nélkül)."""
+    if voxel <= 0 or len(pc) == 0:
+        return pc
+    mn = pc.xyz.min(axis=0)
+    idx = np.floor((pc.xyz - mn) / voxel).astype(np.int64)
+    dims = idx.max(axis=0) + 1
+    if float(dims[0]) * float(dims[1]) * float(dims[2]) < 9e18:
+        key = idx[:, 0] + dims[0] * (idx[:, 1] + dims[1] * idx[:, 2])
+        _, first = np.unique(key, return_index=True)
+    else:
+        _, first = np.unique(idx, axis=0, return_index=True)
+    first.sort()
+    return pc.subset(first)
+
+
+# --------------------------------------------------------------------------- export
+
+def export_cloud(pc: PointCloud, path: str, progress: ProgressCb = None) -> None:
+    ext = Path(path).suffix.lower()
+    p = progress or (lambda f, m: None)
+    p(0.1, f"Mentés: {Path(path).name}")
+    tmp = path + ".tmp" + ext
+    if ext in (".las", ".laz"):
+        fmt = 7 if pc.rgb is not None else 6
+        hdr = laspy.LasHeader(point_format=fmt, version="1.4")
+        hdr.offsets = pc.xyz.min(axis=0)
+        hdr.scales = np.array([0.0001, 0.0001, 0.0001])
+        las = laspy.LasData(hdr)
+        las.x, las.y, las.z = pc.xyz[:, 0], pc.xyz[:, 1], pc.xyz[:, 2]
+        if pc.intensity is not None:
+            las.intensity = (pc.intensity * 65535).round().astype(np.uint16)
+        if pc.rgb is not None:
+            c = pc.rgb.astype(np.uint16) * 257
+            las.red, las.green, las.blue = c[:, 0], c[:, 1], c[:, 2]
+        las.write(tmp)
+    elif ext == ".e57":
+        # Nagy (geodéziai) koordináták pontosságáért helyi koordinátákat írunk,
+        # az eltolás a scan pozíciójába (pose) kerül – az olvasók visszaalkalmazzák.
+        origin = np.floor(pc.xyz.mean(axis=0))
+        loc = pc.xyz - origin
+        data = {"cartesianX": loc[:, 0], "cartesianY": loc[:, 1], "cartesianZ": loc[:, 2]}
+        if pc.intensity is not None:
+            data["intensity"] = pc.intensity.astype(np.float64)
+        if pc.rgb is not None:
+            data["colorRed"] = pc.rgb[:, 0].astype(np.uint8)
+            data["colorGreen"] = pc.rgb[:, 1].astype(np.uint8)
+            data["colorBlue"] = pc.rgb[:, 2].astype(np.uint8)
+        e = pye57.E57(tmp, mode="w")
+        e.write_scan_raw(data, name=Path(path).stem,
+                         rotation=np.array([1.0, 0.0, 0.0, 0.0]), translation=origin)
+        e.close()
+    elif ext == ".ply":
+        _write_ply(pc, tmp)
+    elif ext in (".pts", ".xyz"):
+        _write_text(pc, tmp, pts=(ext == ".pts"))
+    else:
+        raise ValueError(f"Nem támogatott kimeneti formátum: {ext}")
+    os.replace(tmp, path)
+    p(1.0, f"Mentve: {path}")
+
+
+def _write_ply(pc: PointCloud, path: str) -> None:
+    n = len(pc)
+    fields = [("x", "<f8"), ("y", "<f8"), ("z", "<f8")]
+    props = ["property double x", "property double y", "property double z"]
+    if pc.rgb is not None:
+        fields += [("red", "u1"), ("green", "u1"), ("blue", "u1")]
+        props += ["property uchar red", "property uchar green", "property uchar blue"]
+    if pc.intensity is not None:
+        fields += [("intensity", "<f4")]
+        props += ["property float intensity"]
+    arr = np.empty(n, dtype=fields)
+    arr["x"], arr["y"], arr["z"] = pc.xyz[:, 0], pc.xyz[:, 1], pc.xyz[:, 2]
+    if pc.rgb is not None:
+        arr["red"], arr["green"], arr["blue"] = pc.rgb[:, 0], pc.rgb[:, 1], pc.rgb[:, 2]
+    if pc.intensity is not None:
+        arr["intensity"] = pc.intensity
+    header = "ply\nformat binary_little_endian 1.0\nelement vertex %d\n%s\nend_header\n" % (n, "\n".join(props))
+    with open(path, "wb") as f:
+        f.write(header.encode("ascii"))
+        arr.tofile(f)
+
+
+def _write_text(pc: PointCloud, path: str, pts: bool) -> None:
+    n = len(pc)
+    inten = pc.intensity if pc.intensity is not None else np.ones(n, np.float32)
+    rgb = pc.rgb if pc.rgb is not None else np.full((n, 3), 255, np.uint8)
+    chunk = 1_000_000
+    with open(path, "w", encoding="ascii", newline="\n") as f:
+        if pts:
+            f.write(f"{n}\n")
+        for s in range(0, n, chunk):
+            e = min(n, s + chunk)
+            if pts:  # X Y Z intenzitás(-2048..2047) R G B
+                i = (inten[s:e] * 4095 - 2048).round().astype(np.int32)
+                block = np.column_stack([pc.xyz[s:e], i, rgb[s:e]])
+                np.savetxt(f, block, fmt="%.4f %.4f %.4f %d %d %d %d")
+            else:
+                block = np.column_stack([pc.xyz[s:e], rgb[s:e]])
+                np.savetxt(f, block, fmt="%.4f %.4f %.4f %d %d %d")
+
+
+# --------------------------------------------------------------------------- STL
+
+def export_stl(pc: PointCloud, path: str, target_triangles: int, depth: int = 9,
+               spacing: float = 0.0, to_origin: bool = True, scale: float = 1.0,
+               progress: ProgressCb = None) -> int:
+    """Low poly STL háló a pontfelhőből (Poisson-felületillesztés + egyszerűsítés)."""
+    p = progress or (lambda f, m: None)
+
+    max_pts = 400_000
+    work = pc
+    if len(work) > max_pts:
+        s = spacing if spacing > 0 else estimate_spacing(work.xyz)
+        v = s * np.sqrt(len(work) / max_pts)
+        for _ in range(6):
+            cand = voxel_downsample(work, v)
+            if len(cand) <= max_pts * 1.2:
+                break
+            v *= 1.3
+        work = cand
+    p(0.1, f"Háló készítése {len(work):,} pontból…".replace(",", " "))
+
+    offset = work.xyz.mean(axis=0)
+    pcd = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(work.xyz - offset))
+    sp = estimate_spacing(work.xyz)
+    pcd.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(radius=max(sp * 6, 1e-6), max_nn=30))
+    p(0.25, "Normálvektorok irányítása…")
+    try:
+        pcd.orient_normals_consistent_tangent_plane(15)
+    except RuntimeError:
+        pcd.orient_normals_towards_camera_location(pcd.get_center() + np.array([0, 0, 1e6]))
+
+    p(0.45, f"Poisson-felület (részletesség {depth})…")
+    mesh, dens = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(pcd, depth=depth, linear_fit=True)
+    dens = np.asarray(dens)
+    mesh.remove_vertices_by_mask(dens < np.quantile(dens, 0.04))
+    bbox = pcd.get_axis_aligned_bounding_box()
+    bbox = bbox.scale(1.02, bbox.get_center())
+    mesh = mesh.crop(bbox)
+
+    p(0.75, f"Egyszerűsítés {target_triangles:,} háromszögre…".replace(",", " "))
+    if len(mesh.triangles) > target_triangles:
+        mesh = mesh.simplify_quadric_decimation(int(target_triangles))
+    mesh.remove_degenerate_triangles()
+    mesh.remove_duplicated_triangles()
+    mesh.remove_duplicated_vertices()
+    mesh.remove_unreferenced_vertices()
+
+    verts = np.asarray(mesh.vertices)
+    if not to_origin:
+        verts = verts + offset
+    else:
+        verts = verts - verts.min(axis=0)  # a modell a (0,0,0) sarokra kerül
+    mesh.vertices = o3d.utility.Vector3dVector(verts * scale)
+    mesh.compute_triangle_normals()
+    p(0.9, "STL írása…")
+    if not o3d.io.write_triangle_mesh(path, mesh, write_ascii=False):
+        raise RuntimeError("Az STL fájl írása nem sikerült.")
+    p(1.0, f"STL mentve: {len(mesh.triangles):,} háromszög".replace(",", " "))
+    return len(mesh.triangles)

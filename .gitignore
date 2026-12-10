@@ -1,0 +1,8 @@
+.venv/
+build/
+dist/
+__pycache__/
+*.pyc
+*.spec
+lgsx_reader/bin/
+lgsx_reader/obj/

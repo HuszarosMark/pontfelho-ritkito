@@ -1,0 +1,57 @@
+# Pontfelhő Ritkító
+
+Egyszerű Windows-program pontfelhők (elsősorban **Leica LGSX**) ritkítására és **low poly STL** exportjára.
+
+![Felület](assets/screenshot.png)
+
+## Mit tud
+
+1. **Beolvas**: LGSX, LGS, E57, LAS/LAZ, PTS, PTX, PLY, RCS, XYZ/TXT/CSV, PCD …
+2. **Felismeri a jelenlegi sűrűséget**: átlagos pontköz (mm) és pont/m².
+3. **Csúszkán** (vagy mm-ben) beállítod az új pontközt, és rögtön látod, hány pont marad.
+4. **Menti** a ritkított felhőt: **E57**, LAS 1.4, LAZ, PTS, PLY vagy XYZ formátumba. A színt és az intenzitást megtartja, a koordináták pontosak maradnak (geodéziai koordinátáknál is).
+5. **Low poly STL**: Poisson-felületet illeszt, majd a megadott háromszögszámra (1 000 – 1 000 000) egyszerűsít. Kérésre origóba tolja a modellt, és méterről mm-re skálázza.
+
+## Fontos: LGSX mentés
+
+LGSX fájlt **csak a Leica saját, licences LGSx SDK-ja tud írni**. Ezt a Leica csak partnereinek adja ki (Geosystems Partners Network), fejlesztői és terjesztési licenckulccsal.
+Ezért a program LGSX-be nem ment. Helyette:
+
+> Mentsd **E57**-be → a Cyclone REGISTER 360-ban importáld → onnan publikáld **LGSX**-ként.
+
+Az LGSX beolvasása a független, MIT licencű [PclIO](https://github.com/IOExtend/PclIO) könyvtárral történik. Ez **kísérleti** olvasó (a 22-es verziójú pontblokkokat ismeri). Ha egy fájlt nem tud beolvasni, a program kiírja a hibát; ilyenkor exportáld a felhőt E57-be a Cyclone-ból.
+
+## Telepítés
+
+A [Releases](../../releases) oldalról töltsd le a `PontfelhoRitkito-Setup-x.y.z.exe` fájlt, és futtasd. Rendszergazdai jog nem kell.
+
+## Használat
+
+1. **Tallózás…** → válaszd ki a fájlt. Nagyon nagy (150 millió pont feletti) felhőnél a program előritkítást javasol (minden N-edik pontot olvassa be), hogy elférjen a memóriában.
+2. **Beolvasás és sűrűség mérése**.
+3. Állítsd a **Pontköz** csúszkát. Elengedéskor kiszámolja, hány pont marad.
+4. Válassz formátumot és kimeneti fájlt → **Mentés**.
+5. (Opcionális) STL: háromszögszám, részletesség (6–11) → **STL mentése**.
+
+Memóriaigény: nagyjából 50 bájt pontonként (100 millió pont ≈ 5 GB RAM).
+
+## Fejlesztés / build
+
+Követelmények: Python 3.12, .NET 8 SDK, Inno Setup 6.
+
+```powershell
+.\build.ps1
+```
+
+Eredmény: `dist\PontfelhoRitkito-Setup-1.0.0.exe`.
+
+Felépítés:
+
+- `pontfelho_ritkito/core.py`: beolvasás, sűrűségbecslés, voxeles ritkítás (pontonként az eredeti pont marad, nincs átlagolás), export, STL.
+- `pontfelho_ritkito/gui.py`: PySide6 felület.
+- `lgsx_reader/`: .NET 8 segédprogram (PclIO). Az LGSX-et egy egyszerű bináris köztes fájlba bontja ki.
+- `installer/PontfelhoRitkito.iss`: Inno Setup telepítő.
+
+Önteszt (felület nélkül): `PontfelhoRitkito.exe --selftest <bemenet> <kimeneti mappa>` → `selftest.log`.
+
+Harmadik féltől származó összetevők: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
