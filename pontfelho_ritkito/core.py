@@ -35,6 +35,7 @@ OUTPUT_FORMATS = {
     "PLY (*.ply)": ".ply",
     "XYZ szöveg (*.xyz)": ".xyz",
     "CSV – NX pontok, mm-ben (File › Import › Points from File) (*.csv)": ".csv",
+    "Potree webes nézet (mappa) – TruView helyett, böngészőben": "",
 }
 
 NX_CSV_WARN = 100_000  # ennél több pont az NX-ben már nagyon lassú (minden pont külön objektum)
@@ -474,3 +475,101 @@ def export_stl(pc: PointCloud, path: str, target_triangles: int, depth: int = 9,
         raise RuntimeError("Az STL fájl írása nem sikerült.")
     p(1.0, f"STL mentve: {len(mesh.triangles):,} háromszög".replace(",", " "))
     return len(mesh.triangles)
+
+
+# --------------------------------------------------------------------------- Potree webes nézet
+
+POTREE_MARKER = ".pontfelho_nezo"
+
+
+def potree_dir() -> Path:
+    """A Potree erőforrások (konverter, webes könyvtárak, nézőoldal, helyi szerver) mappája."""
+    candidates = []
+    if hasattr(sys, "_MEIPASS"):
+        candidates.append(Path(sys._MEIPASS) / "potree")
+    candidates.append(Path(sys.executable).parent / "potree")
+    candidates.append(Path(__file__).resolve().parent.parent / "build" / "potree")
+    for c in candidates:
+        if (c / "converter" / "PotreeConverter.exe").exists():
+            return c
+    raise FileNotFoundError("Nem találhatók a Potree erőforrások (PotreeConverter).")
+
+
+def potree_target_status(path: str) -> str:
+    """'new': nem létezik vagy üres; 'ours': korábbi Potree nézet (felülírható); 'foreign': más tartalmú mappa."""
+    p = Path(path)
+    if not p.exists():
+        return "new"
+    if p.is_file():
+        return "foreign"
+    if (p / POTREE_MARKER).exists():
+        return "ours"
+    return "new" if not any(p.iterdir()) else "foreign"
+
+
+def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: ProgressCb = None) -> Path:
+    """Böngészőben nézhető Potree mappa: pontfelhő (Brotli), nézőoldal és helyi szerver."""
+    import re
+    import shutil
+    p = progress or (lambda f, m: None)
+    res = potree_dir()
+    out = Path(outdir)
+    status = potree_target_status(outdir)
+    if status == "foreign":
+        raise RuntimeError(f"A célmappa nem üres, és nem korábbi Potree nézet:\n{outdir}")
+    if status == "ours":
+        # előbb átnevezzük: ha a nézet még fut (zárolt fájlok), semmi nem törlődik félúton
+        old = out.with_name(out.name + ".regi_torlendo")
+        shutil.rmtree(old, ignore_errors=True)
+        try:
+            out.rename(old)
+        except OSError:
+            raise RuntimeError("A korábbi nézet nem írható felül, mert még fut. "
+                               "Zárd be a „Pontfelhő nézet” ablakát, és próbáld újra.") from None
+        shutil.rmtree(old, ignore_errors=True)
+    out.mkdir(parents=True, exist_ok=True)
+    title = title or out.name
+
+    tmpdir = Path(tempfile.mkdtemp(prefix="potree_"))
+    try:
+        las = tmpdir / "cloud.las"
+        p(0.02, "Ideiglenes LAS írása…")
+        export_cloud(pc, str(las))
+        # a pozíciót a konverter magától hozzáadja; ha megadnánk, kétszer kerülne a metaadatba (hibás JSON)
+        attrs = (["rgb"] if pc.rgb is not None else []) + (["intensity"] if pc.intensity is not None else [])
+        cmd = [str(res / "converter" / "PotreeConverter.exe"), str(las), "-o", str(out / "pointcloud"),
+               "-m", "poisson", "--encoding", "BROTLI"] + (["--attributes", *attrs] if attrs else [])
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                encoding="utf-8", errors="replace", creationflags=_creationflags())
+        tail = []
+        for line in proc.stdout:
+            tail = (tail + [line.rstrip()])[-15:]
+            m = re.match(r"\[(\d+)%", line)
+            if m:
+                p(0.1 + 0.8 * int(m.group(1)) / 100, f"Potree konvertálás: {m.group(1)}%")
+        if proc.wait() != 0 or not (out / "pointcloud" / "metadata.json").exists():
+            raise RuntimeError("A PotreeConverter hibával leállt:\n" + "\n".join(tail))
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+    p(0.92, "Nézőoldal másolása…")
+    for junk in ("log.txt",):
+        (out / "pointcloud" / junk).unlink(missing_ok=True)
+    shutil.copytree(res / "libs", out / "libs", dirs_exist_ok=True)
+    shutil.copy2(res / "PontfelhoNezo.exe", out / "PontfelhoNezo.exe")
+    attribute = "rgba" if pc.rgb is not None else ("intensity" if pc.intensity is not None else "elevation")
+    html = (res / "index.html").read_text(encoding="utf-8")
+    safe_title = (title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                  .replace('"', "&quot;").replace("\\", "/"))
+    html = (html.replace("{{TITLE}}", safe_title).replace("{{ATTRIBUTE}}", attribute)
+            .replace("{{POINTS}}", f"{len(pc):,}".replace(",", " ")))
+    (out / "index.html").write_text(html, encoding="utf-8")
+    (out / "Megnyitas.bat").write_text('@echo off\r\nstart "" "%~dp0PontfelhoNezo.exe"\r\n', encoding="ascii")
+    (out / POTREE_MARKER).write_text("Pontfelhő Ritkító – Potree nézet\n", encoding="utf-8")
+    p(1.0, f"Potree nézet kész: {out}")
+    return out
+
+
+def open_potree(outdir: str) -> None:
+    """Elindítja a mappa helyi szerverét, ami megnyitja a böngészőt."""
+    subprocess.Popen([str(Path(outdir) / "PontfelhoNezo.exe")], cwd=outdir)

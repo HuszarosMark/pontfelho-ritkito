@@ -18,7 +18,9 @@ def selftest(src: str, outdir: str) -> None:
             core.export_cloud(r, f)
             log.write(f"{ext} {len(core.load_cloud(f))}\n")
         n = core.export_stl(r, os.path.join(outdir, "selftest.stl"), 3000, 8, s * 3)
-        log.write(f"stl {n}\nOK\n")
+        log.write(f"stl {n}\n")
+        pot = core.export_potree(r, os.path.join(outdir, "selftest_potree"), "selftest")
+        log.write(f"potree {(pot / 'pointcloud' / 'metadata.json').exists()}\nOK\n")
     except Exception:
         log.write(traceback.format_exc())
     log.close()

@@ -1,5 +1,5 @@
 # Teljes build: LGSX segédprogram + Python csomag + telepítő
-# Követelmények: Python 3.12, .NET 8 SDK, Inno Setup 6
+# Követelmények: Python 3.12, .NET 8 SDK, Inno Setup 6, GitHub CLI (gh) a Potree letöltéséhez
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -9,8 +9,27 @@ if (-not (Test-Path .venv)) { python -m venv .venv }
 dotnet publish lgsx_reader\LgsxReader.csproj -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:InvariantGlobalization=true -o build\lgsx_reader
 
+# Potree: konverter + webes nézet könyvtárai (hivatalos GitHub kiadások), helyi nézőszerver
+if (-not (Test-Path build\potree\converter\PotreeConverter.exe)) {
+  $dl = "build\dl"; New-Item -ItemType Directory -Force $dl | Out-Null
+  gh release download 2.1.5 -R potree/PotreeConverter -p "PotreeConverter_2.1.5_x64_windows.zip" -D $dl --clobber
+  gh release download 1.8.2 -R potree/potree -p "Potree_1.8.2.zip" -D $dl --clobber
+  Expand-Archive "$dl\PotreeConverter_2.1.5_x64_windows.zip" "$dl\conv" -Force
+  Expand-Archive "$dl\Potree_1.8.2.zip" "$dl\potree" -Force
+  $c = "$dl\conv\PotreeConverter_2.1.5_x64_windows"
+  New-Item -ItemType Directory -Force build\potree\converter | Out-Null
+  Copy-Item "$c\PotreeConverter.exe","$c\laszip.dll","$c\README.md" build\potree\converter\
+  Copy-Item "$c\licenses" build\potree\converter\ -Recurse -Force
+  Copy-Item "$c\resources\page_template\libs" build\potree\libs -Recurse -Force
+  Copy-Item "$dl\potree\Potree_1.8.2\LICENSE" build\potree\LICENSE_potree.txt
+}
+dotnet publish viewer_server\PontfelhoNezo.csproj -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:PublishTrimmed=true -p:EnableCompressionInSingleFile=true -o build\viewer_server
+Copy-Item build\viewer_server\PontfelhoNezo.exe build\potree\ -Force
+Copy-Item viewer_template\index.html build\potree\index.html -Force
+
 .\.venv\Scripts\pyinstaller --noconfirm --clean --windowed --name PontfelhoRitkito --icon assets\icon.ico `
-  --add-binary "build\lgsx_reader\LgsxReader.exe;lgsx_reader" `
+  --add-binary "build\lgsx_reader\LgsxReader.exe;lgsx_reader" --add-data "build\potree;potree" `
   --collect-binaries open3d --collect-data open3d --collect-all pye57 --collect-all lazrs --collect-submodules laspy `
   --hidden-import pontfelho_ritkito.gui `
   --exclude-module torch --exclude-module tensorflow --exclude-module matplotlib --exclude-module tkinter --exclude-module IPython `

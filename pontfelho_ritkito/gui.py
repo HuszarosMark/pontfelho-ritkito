@@ -116,7 +116,9 @@ class MainWindow(QMainWindow):
         self.b_save.setEnabled(False)
         self.b_save.clicked.connect(self.save_cloud)
         note = QLabel("ℹ <b>TruView</b>: csak LGS/LGSX-et nyit meg, ezt pedig csak a Leica Cyclone tud írni. Mentsd "
-                      "<b>E57</b>-be, a Cyclone REGISTER 360 PLUS-ban importáld, és onnan publikáld LGSX-ként.<br>"
+                      "<b>E57</b>-be, a Cyclone REGISTER 360 PLUS-ban importáld, és onnan publikáld LGSX-ként. "
+                      "Licenc nélküli alternatíva: <b>Potree webes nézet</b> (böngészőben nézhető, mérhető, "
+                      "mappaként megosztható).<br>"
                       "ℹ <b>NX</b>: a felülethez a lenti <b>STL</b> (File › Import › STL), kevés ponthoz a <b>CSV</b> "
                       "(File › Import › Points from File). Ha együtt használod őket, az STL-nél kapcsold ki az "
                       "origóba tolást, és kapcsold be a m → mm átváltást, hogy fedjék egymást.")
@@ -337,18 +339,32 @@ class MainWindow(QMainWindow):
     def out_ext(self) -> str:
         return core.OUTPUT_FORMATS[self.out_fmt.currentText()]
 
+    def is_potree(self) -> bool:
+        return self.out_ext() == ""
+
+    def default_out_name(self, stem: str) -> str:
+        return stem + ("_nezet" if self.is_potree() else "_ritkitott" + self.out_ext())
+
     def suggest_outputs(self):
         p = Path(self.in_path.text())
         if p.name:
-            self.out_path.setText(str(p.with_name(p.stem + "_ritkitott" + self.out_ext())))
+            self.out_path.setText(str(p.with_name(self.default_out_name(p.stem))))
             self.stl_path.setText(str(p.with_name(p.stem + "_lowpoly.stl")))
 
     def fmt_changed(self):
-        t = self.out_path.text().strip()
-        if t:
+        t, src = self.out_path.text().strip(), Path(self.in_path.text().strip())
+        folder = Path(t).parent if t else src.parent
+        if src.name:
+            self.out_path.setText(str(folder / self.default_out_name(src.stem)))
+        elif t and not self.is_potree():
             self.out_path.setText(str(Path(t).with_suffix(self.out_ext())))
 
     def pick_output(self):
+        if self.is_potree():
+            f, _ = QFileDialog.getSaveFileName(self, "Potree nézet mappájának neve", self.out_path.text(), "Mappa (*)")
+            if f:
+                self.out_path.setText(f)
+            return
         f, _ = QFileDialog.getSaveFileName(self, "Mentés másként", self.out_path.text(), self.out_fmt.currentText())
         if f:
             self.out_path.setText(str(Path(f).with_suffix(self.out_ext())))
@@ -365,6 +381,16 @@ class MainWindow(QMainWindow):
         if Path(path).resolve() == Path(self.in_path.text()).resolve():
             QMessageBox.warning(self, "Hiba", "A kimenet nem lehet azonos a bemeneti fájllal.")
             return False
+        if self.is_potree() and path == self.out_path.text().strip():
+            st = core.potree_target_status(path)
+            if st == "foreign":
+                QMessageBox.warning(self, "Foglalt mappa", f"{path}\nmár létezik, és nem korábbi Potree nézet.\n"
+                                    "Adj meg új vagy üres mappát.")
+                return False
+            if st == "ours":
+                return QMessageBox.question(self, "Felülírás",
+                                            f"{path}\nmár tartalmaz egy Potree nézetet. Felülírod?") == QMessageBox.Yes
+            return True
         if Path(path).exists():
             return QMessageBox.question(self, "Felülírás", f"{path}\nmár létezik. Felülírod?") == QMessageBox.Yes
         return True
@@ -388,6 +414,25 @@ class MainWindow(QMainWindow):
                     f"ezért {fmt_n(core.NX_CSV_WARN)} pont fölött nagyon lassú lehet.\n"
                     "Növeld a rácsméretet, vagy használd az STL exportot. Így is mented?") != QMessageBox.Yes:
                 return
+
+        if self.is_potree():
+            title = Path(self.in_path.text()).stem
+
+            def pjob(progress):
+                r = self.get_reduced(progress)
+                core.export_potree(r, path, title, progress)
+                return len(r)
+
+            def pdone(n):
+                self.msg(f"Potree nézet kész: {path} ({fmt_n(n)} pont). Megnyitás: Megnyitas.bat a mappában.")
+                if QMessageBox.question(self, "Potree nézet kész",
+                                        "A nézet elkészült. A mappát egyben másolhatod vagy megoszthatod; "
+                                        "a benne lévő Megnyitas.bat indítja.\n\nMegnyitod most a böngészőben?") \
+                        == QMessageBox.Yes:
+                    core.open_potree(path)
+
+            self.run(pjob, done=pdone)
+            return
 
         def job(progress):
             r = self.get_reduced(progress)

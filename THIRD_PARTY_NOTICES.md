@@ -8,6 +8,9 @@
 | [pye57](https://github.com/davidcaron/pye57) (libE57Format) | MIT / BSL-1.0 | E57 olvasás-írás |
 | [PySide6 / Qt](https://www.qt.io/qt-for-python) | LGPL-3.0 | Grafikus felület |
 | NumPy, SciPy | BSD-3 | Számítás |
+| [PotreeConverter](https://github.com/potree/PotreeConverter) 2.1.5 (© Markus Schütz) | BSD-2 | Potree webes nézet készítése |
+| [Potree](https://github.com/potree/potree) 1.8.2 (© Markus Schütz) és mellékelt JS könyvtárai (three.js, jQuery, d3, OpenLayers …) | BSD-2 / MIT és egyebek, lásd `libs` | Böngészős pontfelhő-nézet |
+| [LASzip](https://laszip.org/) (a PotreeConverter mellett, laszip.dll) | LGPL-2.1 | LAS/LAZ olvasás a konverterben |
 
 A PclIO nem áll kapcsolatban a Leica Geosystems céggel. A Leica, Leica Geosystems és Cyclone a jogtulajdonosaik védjegyei;
 itt csak a fájlformátum megnevezésére szolgálnak. A program nem tartalmaz Leica kódot vagy binárist.

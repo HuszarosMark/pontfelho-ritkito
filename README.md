@@ -9,7 +9,7 @@ Egyszerű Windows-program pontfelhők (elsősorban **Leica LGSX**) ritkításár
 1. **Beolvas**: LGSX, LGS, E57, LAS/LAZ, PTS, PTX, PLY, RCS, XYZ/TXT/CSV, PCD …
 2. **Felismeri a jelenlegi sűrűséget**: átlagos pontköz (mm) és pont/m².
 3. **Csúszkán** (vagy mm-ben) beállítod a ritkító rács méretét. Látod, hány pont marad, és mennyi lett a ténylegesen mért új pontköz.
-4. **Menti** a ritkított felhőt: **E57**, LAS 1.4, LAZ, PTS, PLY, XYZ vagy **CSV (NX pontok, mm)** formátumba. A színt és az intenzitást megtartja, a koordináták pontosak maradnak (geodéziai koordinátáknál is).
+4. **Menti** a ritkított felhőt: **E57**, LAS 1.4, LAZ, PTS, PLY, XYZ, **CSV (NX pontok, mm)** formátumba, vagy **Potree webes nézetként** (böngészőben nézhető mappa). A színt és az intenzitást megtartja, a koordináták pontosak maradnak (geodéziai koordinátáknál is).
 5. **Low poly STL**: Poisson-felületet illeszt, majd a megadott háromszögszámra (1 000 – 1 000 000) egyszerűsít. Kérésre origóba tolja a modellt, és méterről mm-re skálázza.
 
 ## Fontos: LGSX mentés
@@ -28,6 +28,7 @@ Az LGSX beolvasása a független, MIT licencű [PclIO](https://github.com/IOExte
 | **Leica TruView** | E57 → LGSX | A TruView csak LGS/LGSX-et nyit meg, ezt csak a Leica Cyclone tudja írni. A ritkított **E57**-et importáld a Cyclone REGISTER 360 PLUS-ba, és publikáld LGSX-ként. (Az eredeti LGSX-et a TruView közvetlenül is megnyitja.) |
 | **Siemens NX – felület** | **STL** | File › Import › STL. Az NX facet/convergent testként hozza be. Mm-es part esetén kapcsold be a m → mm átváltást. |
 | **Siemens NX – pontok** | **CSV** (mm) | File › Import › Points from File. Minden pont külön objektum lesz, ezért legfeljebb kb. 100 000 pontot használj. Ha az STL-lel együtt használod, az STL-nél kapcsold ki az origóba tolást. |
+| **Nézegetés TruView helyett** | **Potree webes nézet** | Egy mappa, amit a benne lévő `Megnyitas.bat` indít: böngészőben forgatható, mérhető (távolság, terület, magasság, metszet). Csak a saját gépen fut (127.0.0.1), semmit nem tölt fel az internetre. A mappa egyben másolható, vagy feltehető a cég belső webszerverére. |
 | Egyéb (ReCap, CloudCompare, Cyclone 3DR …) | E57 / LAS / LAZ / PTS | Közvetlenül megnyitható. |
 
 ## Telepítés
@@ -52,13 +53,15 @@ Követelmények: Python 3.12, .NET 8 SDK, Inno Setup 6.
 .\build.ps1
 ```
 
-Eredmény: `dist\PontfelhoRitkito-Setup-1.0.2.exe`.
+Eredmény: `dist\PontfelhoRitkito-Setup-1.1.0.exe`.
 
 Felépítés:
 
 - `pontfelho_ritkito/core.py`: beolvasás, sűrűségbecslés, voxeles ritkítás (pontonként az eredeti pont marad, nincs átlagolás), export, STL.
 - `pontfelho_ritkito/gui.py`: PySide6 felület.
 - `lgsx_reader/`: .NET 8 segédprogram (PclIO). Az LGSX blokkokat csoportonként, párhuzamosan dekódolja, kb. 4 GB memóriával. Az LGSX-et egy egyszerű bináris köztes fájlba bontja ki.
+- `viewer_template/index.html`: a Potree nézet oldala.
+- `viewer_server/`: kis .NET helyi webszerver (PontfelhoNezo.exe) a Potree nézethez, Range-kérés támogatással.
 - `installer/PontfelhoRitkito.iss`: Inno Setup telepítő.
 
 Önteszt (felület nélkül): `PontfelhoRitkito.exe --selftest <bemenet> <kimeneti mappa>` → `selftest.log`.
