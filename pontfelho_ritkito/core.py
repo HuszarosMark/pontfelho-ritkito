@@ -421,20 +421,22 @@ def _write_nx_csv(pc: PointCloud, path: str) -> None:
 
 STL_TILE_POINTS = 600_000   # ennyi pont fölött csempékre bontjuk a hálózást (memória, idő)
 STL_MAX_DEPTH = 12
-STL_SEC_PER_MPOINT = 40.0   # tapasztalati: ~ennyi mp / millió munkapont (becsléshez)
+STL_SEC_PER_TILE = 34.0     # mért: valódi szkennen ~34 mp/csempe (egyszerű geometrián kevesebb)
+STL_POINT_FACTOR = 1.6      # a ritkított pontszám a pontközből becsülve kb. ennyiszer alulbecsült
 
 
 def plan_stl(n_points: int, spacing: float, tol: float) -> dict:
     """A megadott pontosságból (m) levezetett paraméterek és becslés, a hálózás előtt."""
     voxel = max(spacing, 0.75 * tol)
-    est = int(n_points * min(1.0, (spacing / voxel) ** 2)) if spacing > 0 else n_points
-    tiles = max(1, math.ceil(est / STL_TILE_POINTS))
+    est = int(n_points * min(1.0, STL_POINT_FACTOR * (spacing / voxel) ** 2)) if spacing > 0 else n_points
+    # a medián szerinti felezés 2 hatványnyi csempét ad
+    tiles = 1 if est <= STL_TILE_POINTS else 2 ** math.ceil(math.log2(est / STL_TILE_POINTS))
     warn = []
     if tol < spacing:
         warn.append(f"A kért pontosság ({tol * 1000:.1f} mm) finomabb, mint a pontfelhő pontköze "
                     f"({spacing * 1000:.1f} mm) – a háló ennél részletesebb nem lehet.")
     return {"tol": tol, "voxel": voxel, "points": est, "tiles": tiles,
-            "seconds": est / 1e6 * STL_SEC_PER_MPOINT + 5 * tiles, "warnings": warn}
+            "seconds": tiles * STL_SEC_PER_TILE + 10, "warnings": warn}
 
 
 def _kd_tiles(xy: np.ndarray, idx: np.ndarray, box, limit: int, out: list):
