@@ -1,0 +1,9 @@
+<Project>
+  <!-- A PclIO forrás (MIT) beépített, javított példánya. Lásd PclIO/PATCHES.md -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+</Project>

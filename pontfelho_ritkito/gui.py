@@ -97,7 +97,7 @@ class MainWindow(QMainWindow):
         self.spin_mm.editingFinished.connect(self.spin_changed)
         self.lbl_target = QLabel("–")
         self.lbl_target.setWordWrap(True)
-        l_d.addWidget(QLabel("Pontköz:"), 0, 0)
+        l_d.addWidget(QLabel("Rácsméret:"), 0, 0)
         l_d.addWidget(self.slider, 0, 1)
         l_d.addWidget(self.spin_mm, 0, 2)
         l_d.addWidget(self.lbl_target, 1, 0, 1, 3)
@@ -218,19 +218,35 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ bemenet
     def pick_input(self):
         f, _ = QFileDialog.getOpenFileName(self, "Pontfelhő megnyitása", "", core.INPUT_FILTER)
-        if f:
-            self.in_path.setText(f)
-            self.suggest_outputs()
+        if not f:
+            return
+        self.in_path.setText(f)
+        self.suggest_outputs()
+
+        def job(progress):
+            progress(0.0, "Fejléc olvasása…")
             try:
-                info = core.read_info(f)
-                self.msg(f"{Path(f).name}: {info.fmt}, {fmt_n(info.point_count)} pont")
-                for wmsg in info.warnings:
-                    self.msg("Figyelmeztetés: " + wmsg)
-                self.pre_step.setValue(max(1, math.ceil(info.point_count / 150_000_000)))
-                if self.pre_step.value() > 1:
-                    self.msg(f"Nagy fájl: előritkítás javasolt (minden {self.pre_step.value()}. pont).")
+                return core.read_info(f)
             except Exception as ex:  # noqa: BLE001
-                self.msg("Fejléc nem olvasható: " + str(ex))
+                return ex
+
+        def done(info):
+            self.bar.setValue(0)
+            self.statusBar().showMessage("Kész – kattints a „Beolvasás és sűrűség mérése” gombra.")
+            if isinstance(info, Exception):
+                self.msg("Fejléc nem olvasható: " + str(info))
+                return
+            self.msg(f"{Path(f).name}: {info.fmt}, {fmt_n(info.point_count)} pont")
+            for wmsg in info.warnings:
+                self.msg("Figyelmeztetés: " + wmsg)
+            if info.point_count == 0:
+                self.msg("A fájlban nem található olvasható pont – ezt a változatot a beépített olvasó nem ismeri. "
+                         "Exportáld a felhőt E57-be a Cyclone-ból, és azt nyisd meg.")
+            self.pre_step.setValue(max(1, math.ceil(info.point_count / 150_000_000)))
+            if self.pre_step.value() > 1:
+                self.msg(f"Nagy fájl: előritkítás javasolt (minden {self.pre_step.value()}. pont).")
+
+        self.run(job, done=done)
 
     def load(self):
         path = self.in_path.text().strip()
@@ -257,6 +273,8 @@ class MainWindow(QMainWindow):
             f"<b>Pontok:</b> {fmt_n(len(pc))} &nbsp; <b>Kiterjedés:</b> {ext[0]:.2f} × {ext[1]:.2f} × {ext[2]:.2f} m<br>"
             f"<b>Jelenlegi átlagos pontköz:</b> {s_mm:.2f} mm &nbsp; (≈ {fmt_n(int(dens))} pont/m² felületen)<br>"
             f"Szín: {'van' if pc.rgb is not None else 'nincs'}, intenzitás: {'van' if pc.intensity is not None else 'nincs'}"
+            + (f"<br><i>Előritkítva beolvasva (minden {self.pre_step.value()}. pont) – az eredeti fájl sűrűbb.</i>"
+               if self.pre_step.value() > 1 else "")
         )
         self.msg(f"Beolvasva: {fmt_n(len(pc))} pont, pontköz {s_mm:.2f} mm")
         self.spin_mm.setRange(max(0.01, s_mm), max(s_mm * RANGE_FACTOR, 1.0))
@@ -276,7 +294,7 @@ class MainWindow(QMainWindow):
         self.spin_mm.blockSignals(True)
         self.spin_mm.setValue(mm)
         self.spin_mm.blockSignals(False)
-        self.lbl_target.setText(f"Új pontköz: {mm:.2f} mm (≈ {fmt_n(int(1e6 / mm ** 2))} pont/m²) – "
+        self.lbl_target.setText(f"Rácsméret: {mm:.2f} mm (legfeljebb ≈ {fmt_n(int(1e6 / mm ** 2))} pont/m²) – "
                                 "engedd el a csúszkát az eredmény kiszámításához.")
 
     def spin_changed(self):
@@ -297,15 +315,18 @@ class MainWindow(QMainWindow):
         def job(progress):
             progress(0.2, "Ritkítás számítása…")
             r = core.voxel_downsample(self.cloud, v)
+            progress(0.8, "Az új pontköz mérése…")
+            s = core.estimate_spacing(r.xyz)
             progress(1.0, "Kész")
-            return v, r
+            return v, r, s
 
         def done(res):
-            self.reduced_voxel, self.reduced = res
+            self.reduced_voxel, self.reduced, s_new = res
             n0, n1 = len(self.cloud), len(self.reduced)
             self.lbl_target.setText(
-                f"Új pontköz: {v * 1000:.2f} mm → <b>{fmt_n(n1)}</b> pont "
-                f"({100 * n1 / max(1, n0):.1f}% marad, {100 * (1 - n1 / max(1, n0)):.1f}% csökkenés)")
+                f"Rácsméret: {v * 1000:.2f} mm → <b>{fmt_n(n1)}</b> pont "
+                f"({100 * n1 / max(1, n0):.1f}% marad, {100 * (1 - n1 / max(1, n0)):.1f}% csökkenés)<br>"
+                f"Mért átlagos pontköz: <b>{s_new * 1000:.2f} mm</b> (eredetileg {self.spacing * 1000:.2f} mm)")
 
         self.run(job, done=done)
 

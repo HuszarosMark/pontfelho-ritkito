@@ -80,17 +80,10 @@ internal static class Program
             long countPos = fs.Position;
             bw.Write(0L);
 
-            var options = new PclReadOptions
-            {
-                ApplyTransform = true,
-                SubsampleStep = step,
-                MaxDegreeOfParallelism = threads,
-            };
-
-            foreach (PclPoint p in doc.ReadAllPoints(options))
+            void WritePoint(PclPoint p)
             {
                 double x = p.X, y = p.Y, z = p.Z;
-                if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z)) continue;
+                if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z)) return;
                 bw.Write(x); bw.Write(y); bw.Write(z);
                 if (p.Color is PclColor c) { bw.Write(c.R); bw.Write(c.G); bw.Write(c.B); }
                 else { bw.Write((byte)255); bw.Write((byte)255); bw.Write((byte)255); }
@@ -98,6 +91,32 @@ internal static class Program
                 count++;
                 if ((count & 0xFFFFF) == 0)
                     Console.Out.WriteLine($"PROGRESS {count} {expected}");
+            }
+
+            if (doc.Kind is PclFileKind.LeicaLgsx or PclFileKind.LeicaLgs)
+            {
+                // Leica: blokkcsoportonként, párhuzamosan dekódolunk, így a memória a csoport méretével arányos
+                // (a teljes párhuzamos olvasás az egész felhőt a memóriában tartaná).
+                const int chunk = 48;
+                int emptyRun = 0;
+                for (int start = 0; emptyRun < 3; start += chunk)
+                {
+                    var options = new PclReadOptions
+                    {
+                        ApplyTransform = true,
+                        SubsampleStep = step,
+                        MaxDegreeOfParallelism = threads,
+                        Blocks = new BlockRange { StartBlock = start, BlockCount = chunk },
+                    };
+                    long seen = 0;
+                    foreach (PclPoint p in doc.ReadAllPoints(options)) { seen++; WritePoint(p); }
+                    emptyRun = seen == 0 ? emptyRun + 1 : 0;
+                }
+            }
+            else
+            {
+                var options = new PclReadOptions { ApplyTransform = true, SubsampleStep = step };
+                foreach (PclPoint p in doc.ReadAllPoints(options)) WritePoint(p);
             }
 
             bw.Flush();
@@ -110,4 +129,5 @@ internal static class Program
         return 0;
     }
 }
+
 

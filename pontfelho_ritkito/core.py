@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
@@ -177,6 +178,8 @@ def load_cloud(path: str, step: int = 1, progress: ProgressCb = None) -> PointCl
     else:
         pc = _load_via_helper(path, step, p)
 
+    if len(pc) == 0:
+        raise RuntimeError("A fájlból egyetlen pontot sem sikerült beolvasni.")
     finite = np.isfinite(pc.xyz).all(axis=1)
     if not finite.all():
         pc = pc.subset(finite)
@@ -191,27 +194,39 @@ def _load_via_helper(path: str, step: int, p) -> PointCloud:
         proc = subprocess.Popen([str(helper_exe()), "dump", path, tmp, "--step", str(step)],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                 encoding="utf-8", creationflags=_creationflags())
+        err_lines: list = []
+        t_err = threading.Thread(target=lambda: err_lines.extend(proc.stderr), daemon=True)
+        t_err.start()  # a hibakimenetet párhuzamosan olvassuk, hogy ne teljen be a puffer
         for line in proc.stdout:
             parts = line.split()
             if parts and parts[0] == "PROGRESS":
                 done, total = int(parts[1]), max(1, int(parts[2]))
-                p(min(0.95, done / total), f"LGSX dekódolás: {done:,} pont".replace(",", " "))
-        err = proc.stderr.read()
-        if proc.wait() != 0:
-            raise RuntimeError(err.strip() or "LgsxReader hiba")
+                p(min(0.9, done / total * 0.9), f"LGSX dekódolás: {done:,} pont".replace(",", " "))
+        rc = proc.wait()
+        t_err.join(5)
+        err = "".join(err_lines).strip()
+        if rc != 0:
+            raise RuntimeError(err or "LgsxReader hiba")
         with open(tmp, "rb") as f:
             if f.read(4) != b"PCLB":
                 raise RuntimeError("Hibás köztes fájl")
-            np.frombuffer(f.read(4), "<i4")
+            f.read(4)
             flags = f.read(1)[0]
             n = int(np.frombuffer(f.read(8), "<i8")[0])
-            dt = np.dtype([("x", "<f8"), ("y", "<f8"), ("z", "<f8"),
-                           ("r", "u1"), ("g", "u1"), ("b", "u1"), ("i", "<f4")])
-            rec = np.fromfile(f, dtype=dt, count=n)
+        if n == 0:
+            raise RuntimeError("A fájlból egyetlen pontot sem sikerült beolvasni.\n" + err)
+        p(0.92, "Pontok átvétele…")
+        dt = np.dtype([("x", "<f8"), ("y", "<f8"), ("z", "<f8"),
+                       ("r", "u1"), ("g", "u1"), ("b", "u1"), ("i", "<f4")])
+        rec = np.memmap(tmp, dtype=dt, mode="r", offset=17, shape=(n,))  # nem duplikálja a memóriát
         xyz = np.empty((n, 3), np.float64)
         xyz[:, 0], xyz[:, 1], xyz[:, 2] = rec["x"], rec["y"], rec["z"]
-        rgb = np.stack([rec["r"], rec["g"], rec["b"]], axis=1) if flags & 1 else None
-        inten = _norm_intensity(rec["i"]) if flags & 2 else None
+        rgb = None
+        if flags & 1:
+            rgb = np.empty((n, 3), np.uint8)
+            rgb[:, 0], rgb[:, 1], rgb[:, 2] = rec["r"], rec["g"], rec["b"]
+        inten = _norm_intensity(np.array(rec["i"])) if flags & 2 else None
+        del rec
         return PointCloud(xyz, rgb, inten)
     finally:
         try:
@@ -238,24 +253,31 @@ def estimate_spacing(xyz: np.ndarray, samples: int = 24, seed: int = 0) -> float
         d, _ = t.query(q, k=2)
         return float(np.median(d[:, 1]))
 
-    ext = xyz.max(axis=0) - xyz.min(axis=0)
-    # kiinduló kockaméret: ennyi pont essen egy kockába nagyjából felületi eloszlásnál
-    area_guess = max(1e-9, (ext[0] * ext[1] + ext[1] * ext[2] + ext[0] * ext[2]) * 2)
-    s0 = np.sqrt(area_guess / n)
+    # Durva becslés egy véletlen részhalmazból: felületi eloszlásnál a pontköz ~ 1/sqrt(pontszám)
+    k = 200_000
+    sub = xyz[rng.choice(n, k, replace=False)]
+    d_sub, _ = cKDTree(sub).query(sub[:20_000], k=2)
+    s0 = max(float(np.median(d_sub[:, 1])) * np.sqrt(k / n), 1e-9)
+
+    x = np.ascontiguousarray(xyz[:, 0])
     dists = []
     seeds = xyz[rng.choice(n, samples, replace=False)]
+
+    def crop(c, h):
+        cand = np.flatnonzero(np.abs(x - c[0]) <= h)          # 1D előszűrés: gyors nagy felhőn is
+        q = xyz[cand]
+        return q[np.all(np.abs(q - c) <= h, axis=1)]
+
     for c in seeds:
-        h = s0 * 40
-        for _ in range(8):
-            m = np.all(np.abs(xyz - c) <= h, axis=1)
-            cnt = int(m.sum())
-            if cnt < 500:
+        h = s0 * 60
+        for _ in range(6):
+            pts = crop(c, h)
+            if len(pts) < 500:
                 h *= 2
-            elif cnt > 60_000:
+            elif len(pts) > 80_000:
                 h /= 2
             else:
                 break
-        pts = xyz[m]
         if len(pts) < 10:
             continue
         inner = np.all(np.abs(pts - c) <= h * 0.6, axis=1)
@@ -276,12 +298,18 @@ def voxel_downsample(pc: PointCloud, voxel: float) -> PointCloud:
     if voxel <= 0 or len(pc) == 0:
         return pc
     mn = pc.xyz.min(axis=0)
-    idx = np.floor((pc.xyz - mn) / voxel).astype(np.int64)
-    dims = idx.max(axis=0) + 1
+    mx = pc.xyz.max(axis=0)
+    dims = np.floor((mx - mn) / voxel).astype(np.int64) + 1
     if float(dims[0]) * float(dims[1]) * float(dims[2]) < 9e18:
-        key = idx[:, 0] + dims[0] * (idx[:, 1] + dims[1] * idx[:, 2])
+        # oszloponként építjük a voxelkulcsot, hogy kevés ideiglenes memória kelljen
+        key = np.floor((pc.xyz[:, 2] - mn[2]) / voxel).astype(np.int64)
+        for ax in (1, 0):
+            key *= dims[ax]
+            key += np.floor((pc.xyz[:, ax] - mn[ax]) / voxel).astype(np.int64)
         _, first = np.unique(key, return_index=True)
+        del key
     else:
+        idx = np.floor((pc.xyz - mn) / voxel).astype(np.int64)
         _, first = np.unique(idx, axis=0, return_index=True)
     first.sort()
     return pc.subset(first)
