@@ -60,8 +60,9 @@
 			<label>Megjelenített pontok (pontkeret):</label>
 			<div class="row">
 				<input type="range" id="pr_budget" min="0.5" max="30" step="0.1">
-				<input type="number" id="pr_budget_n" min="0.1" max="100" step="0.5"> M
+				<input type="number" id="pr_budget_n" min="0.5" max="30" step="0.5"> M
 			</div>
+			<div id="pr_stat" class="note"></div>
 			<label>Pontméret: <span id="pr_size_v"></span></label>
 			<input type="range" id="pr_size" min="0.1" max="5" step="0.05">
 			<label>Méretezés:</label>
@@ -85,6 +86,9 @@
 		viewer.setFOV(60);
 		const DEF = { budget: 3_000_000, size: 1, mode: "adaptive" };
 		viewer.setPointBudget(DEF.budget);
+		// a 30 képpontos alapérték miatt a kis/távoli csomópontok ritkák maradnának → mindent finomítunk
+		viewer.setMinNodeSize(0);
+		Potree.maxNodesLoading = 8;   // helyi szerverről gyorsabban tölthet (alap: 4)
 		viewer.setBackground("gradient");
 		viewer.setDescription("");
 
@@ -94,6 +98,7 @@
 			$("#menu_tools").next().show();
 			viewer.toggleSidebar();
 			$("#sldPointBudget").slider("option", "max", 30_000_000);  // alapból csak 10 millióig engedné
+			$("#sldMinNodeSize").closest("li").hide();                 // felesleges beállítás, 0-n rögzítjük
 		});
 
 		Potree.loadPointCloud("./pointcloud/metadata.json", "{{TITLE}}", e => {
@@ -120,7 +125,7 @@
 			$b.on("input", () => viewer.setPointBudget(Math.round($b.val() * 1e6)));
 			$bn.on("change", () => {
 				const v = parseFloat(String($bn.val()).replace(",", "."));
-				if (v > 0) viewer.setPointBudget(Math.round(Math.min(100, v) * 1e6));
+				if (v > 0) viewer.setPointBudget(Math.round(Math.min(30, Math.max(0.5, v)) * 1e6));
 				showBudget();
 			});
 			$s.on("input", () => { m.size = parseFloat($s.val()); showSize(); });
@@ -139,6 +144,20 @@
 			viewer.addEventListener("point_budget_changed", showBudget);  // a bal oldali csúszkával szinkronban
 			m.addEventListener?.("point_size_changed", showSize);
 			setInterval(() => { if (document.activeElement !== $s[0]) showSize(); showMode(); }, 1000);
+			// állapot: mennyi pont látszik, és mi korlátozza
+			let total = 0;
+			fetch("./pointcloud/metadata.json").then(r => r.json()).then(md => total = md.points || 0).catch(() => {});
+			const fmt = n => (n / 1e6).toFixed(n < 1e7 ? 2 : 1).replace(".", ",") + " M";
+			setInterval(() => {
+				const vis = pc.numVisiblePoints || 0, bud = Potree.pointBudget;
+				let why;
+				if (total && vis >= total * 0.995) why = "a teljes felhő látszik, minden pontjával";
+				else if (vis >= bud * 0.97) why = "a pontkeret korlátoz: a távolabbi részek kevesebb pontot kapnak – " +
+					"emeld a keretet, vagy közelíts rá";
+				else if (Potree.numNodesLoading > 0) why = "töltés…";
+				else why = "a nézetből kilógó és a távoli részek kevesebb pontot kapnak (ez a nézet működése)";
+				$("#pr_stat").html(`Látszik: <b>${fmt(vis)}</b>` + (total ? ` / ${fmt(total)}` : "") + ` pont – ${why}.`);
+			}, 500);
 			showBudget(); showSize(); showMode();
 		}
 	</script>
