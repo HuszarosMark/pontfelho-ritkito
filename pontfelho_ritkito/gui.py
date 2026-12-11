@@ -69,6 +69,19 @@ def _free_ram() -> int:
         return 0
 
 
+def translate_warning(w: str) -> str:
+    """Az LGSX-olvasó angol figyelmeztetései magyarul."""
+    import re
+    m = re.match(r"The container lists (\d+) setup entries; points are not assigned", w)
+    if m:
+        return (f"a fájlban {m.group(1)} szkennerállás van; a pontok egy közös felhőként töltődnek be "
+                "(ritkításhoz és exporthoz ez nem gond).")
+    if w.startswith("Scan poses and bounds are not read"):
+        return ("az állások pozíciói nem kerülnek át, a pontok a fájl közös (regisztrált) "
+                "koordinátarendszerében vannak.")
+    return w
+
+
 def fmt_n(n: int) -> str:
     return f"{n:,}".replace(",", " ")
 
@@ -449,7 +462,7 @@ class MainWindow(QMainWindow):
                 return
             self.msg(f"{Path(f).name}: {info.fmt}, {fmt_n(info.point_count)} pont")
             for wmsg in info.warnings:
-                self.msg("Figyelmeztetés: " + wmsg)
+                self.msg("Megjegyzés: " + translate_warning(wmsg))
             if info.point_count == 0:
                 self.msg("A fájlban nem található olvasható pont – ezt a változatot a beépített olvasó nem ismeri. "
                          "Exportáld a felhőt E57-be a Cyclone-ból, és azt nyisd meg.")
@@ -500,12 +513,14 @@ class MainWindow(QMainWindow):
         self.set_status("Beolvasva. Állítsd be a rácsméretet, aztán exportálj.")
         self.spin_mm.setRange(max(0.01, s_mm), max(s_mm * RANGE_FACTOR, 1.0))
         self.slider.blockSignals(True)
-        self.slider.setValue(int(SLIDER_MAX * math.log(4) / math.log(RANGE_FACTOR)))  # alapból 4× ritkább
+        self.slider.setValue(0)              # alapból nincs ritkítás – a felhasználó dönt
         self.slider.blockSignals(False)
-        self.slider_moved(self.slider.value())
+        self.spin_mm.blockSignals(True)
+        self.spin_mm.setValue(s_mm)
+        self.spin_mm.blockSignals(False)
+        self.show_original()
         self.busy(False)
         self.bar.setValue(1000)
-        self.preview()
 
     # ------------------------------------------------------------------ sűrűség
     def slider_moved(self, v):
@@ -528,8 +543,22 @@ class MainWindow(QMainWindow):
         self.slider.blockSignals(False)
         self.preview()
 
+    def is_original(self) -> bool:
+        """A csúszka a bal szélén: eredeti sűrűség, nincs ritkítás."""
+        return self.slider.value() == 0 and self.spin_mm.value() <= self.spacing * 1000 + 0.005
+
+    def show_original(self):
+        self.t_reduced.setText("–")
+        self.lbl_target.setText(
+            f"Eredeti sűrűség ({self.spacing * 1000:.2f} mm átlagos pontköz) – nincs ritkítás. "
+            "Mozdítsd a csúszkát, vagy írj be nagyobb rácsméretet a ritkításhoz.")
+
     def preview(self):
         if self.cloud is None:
+            return
+        if self.is_original():
+            self.reduced, self.reduced_voxel = None, -1
+            self.show_original()
             return
         v = self.voxel_m()
 
@@ -613,6 +642,8 @@ class MainWindow(QMainWindow):
         return True
 
     def get_reduced(self, progress):
+        if self.is_original():
+            return self.cloud                # nincs ritkítás: az eredeti felhő megy tovább
         v = self.voxel_m()
         if self.reduced is None or abs(self.reduced_voxel - v) > 1e-12:
             progress(0.05, "Ritkítás…")
