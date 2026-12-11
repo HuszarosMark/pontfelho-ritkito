@@ -117,9 +117,18 @@
 					<option value="160">160 Mbps (extrém)</option>
 				</select>
 			</div>
-			<h4>Élő felvétel</h4>
-			<button id="vid_rec" class="main">● Élő felvétel</button>
-			<div class="note">Azt veszi fel, amit a nézőben csinálsz (egérrel, billentyűkkel).</div>
+			<h4>Képernyőfelvétel</h4>
+			<div class="grid">
+				<span>Mit vegyen fel</span>
+				<select id="vid_src">
+					<option value="canvas">Csak a 3D-s képet</option>
+					<option value="screen">Képernyő / ablak / fül</option>
+				</select>
+			</div>
+			<button id="vid_rec" class="main">● Felvétel indítása</button>
+			<div class="note">Azt veszi fel, amit csinálsz, valós időben. „Képernyő” esetén a Chrome megkérdezi, mit
+			vegyen fel (ez a fül, egy ablak vagy a teljes képernyő), és a panelek is látszanak. A kész videó a
+			Letöltések mappába kerül.</div>
 			<h4>Flyover útvonalon</h4>
 			<div class="note">Állítsd be a nézetet, és add hozzá kulcspontként; ismételd meg. A program sima ívet
 			húz a pontok között, és képkockánként renderel – akkor is egyenletes, ha a gép lassan rajzol.</div>

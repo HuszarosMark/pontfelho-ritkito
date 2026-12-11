@@ -1,4 +1,4 @@
-/* Pontfelhő Ritkító – videófelvétel a Potree nézőhöz (élő felvétel és útvonalas flyover, MP4 / H.264).
+/* Pontfelhő Ritkító – videófelvétel a Potree nézőhöz (képernyőfelvétel és útvonalas flyover, MP4 / H.264).
    Csak a 3D-s vásznat veszi fel (a menük és panelek nem kerülnek a videóba). Minden a böngészőben fut. */
 (function () {
 	"use strict";
@@ -200,61 +200,99 @@
 		return `${base}_${kind}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.mp4`;
 	}
 
-	// ------------------------------------------------------------------ élő felvétel
+	// ------------------------------------------------------------------ élő felvétel (képernyőfelvétel)
+	// A Chrome saját felvevőjét (MediaRecorder) használja – ugyanaz, mint egy képernyőfelvevő program,
+	// ezért nem függ a videókártya kódolójának beállításától. Két forrás:
+	//  - "canvas": csak a 3D-s kép (menük, panelek nélkül)
+	//  - "screen": a képernyő / ablak / böngészőfül, ahogy látod (a Chrome megkérdezi, mit vegyen fel)
 	let live = null;
+
+	function recorderType() {
+		const types = ["video/mp4;codecs=avc1.640033", "video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1",
+		               "video/mp4", "video/webm;codecs=h264", "video/webm;codecs=vp9", "video/webm"];
+		return types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || null;
+	}
 
 	async function toggleLive() {
 		if (live) return stopLive();
 		if (busy) return;
-		const s = settings();
+		const s = settings(), src = $id("vid_src").value;
+		const type = recorderType();
+		if (!type) { status("Ez a böngésző nem tud videót felvenni – használj Chrome-ot vagy Edge-et.", true); return; }
+		const ext = type.startsWith("video/mp4") ? "mp4" : "webm";
+		let stream;
 		try {
-			enterCapture(s.res);
-			const [w, h] = await captureSize();
-			const writer = await createWriter(w, h, s.fps, s.bitrate, fileName("felvetel"));
-			setBusy(true, "live");
-			const t0 = performance.now();
-			let last = -1e9;
-			const onRender = () => {
-				const now = performance.now();
-				if (now - last < 1000 / s.fps - 2) return;   // legfeljebb a választott képkocka/mp
-				if (!live || writer.busy()) return;           // ha a kódoló nem győzi, ezt a képkockát kihagyjuk
-				last = now;
-				writer.add(canvas(), (now - t0) * 1000).catch(e => { if (live) { live.error = e; stopLive(); } });
-			};
-			viewer.addEventListener("render.pass.end", onRender);
-			live = { writer, onRender, t0, w, h };
-			$id("vid_rec").textContent = "■ Felvétel leállítása";
-			$id("vid_rec").classList.add("rec");
-			const tick = () => {
-				if (!live) return;
-				status(`● Felvétel: ${fmtTime(live.writer.seconds())} · ${w}×${h} · ${live.writer.frames()} képkocka`);
-				setTimeout(tick, 500);
-			};
-			tick();
+			if (src === "screen") {
+				stream = await navigator.mediaDevices.getDisplayMedia({
+					video: { frameRate: { ideal: s.fps, max: s.fps }, width: { ideal: 7680 }, height: { ideal: 4320 } },
+					audio: false, preferCurrentTab: true, selfBrowserSurface: "include", surfaceSwitching: "include",
+				});
+			} else {
+				enterCapture(s.res);
+				await captureSize();
+				stream = canvas().captureStream(s.fps);
+			}
 		} catch (e) {
 			leaveCapture();
-			if (e.name !== "AbortError") status("Hiba: " + e.message, true);
+			status(e.name === "NotAllowedError" ? "Felvétel megszakítva." : "Hiba: " + e.message, e.name !== "NotAllowedError");
+			return;
 		}
+		const track = stream.getVideoTracks()[0];
+		const set = track.getSettings ? track.getSettings() : {};
+		const chunks = [];
+		let rec;
+		try {
+			rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: s.bitrate });
+		} catch (e) {
+			stream.getTracks().forEach(t => t.stop());
+			leaveCapture();
+			status("Hiba: " + e.message, true);
+			return;
+		}
+		rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+		const t0 = performance.now();
+		live = { rec, stream, chunks, t0, ext, size: () => chunks.reduce((n, c) => n + c.size, 0) };
+		const done = new Promise(r => { rec.onstop = r; });
+		live.done = done;
+		rec.onerror = e => { live && (live.error = e.error || e); stopLive(); };
+		track.addEventListener("ended", () => { if (live) stopLive(); });   // "Megosztás leállítása" a Chrome sávjában
+		rec.start(1000);
+		setBusy(true, "live");
+		$id("vid_rec").textContent = "■ Felvétel leállítása";
+		$id("vid_rec").classList.add("rec");
+		const tick = () => {
+			if (!live) return;
+			const cur = track.getSettings ? track.getSettings() : set;
+			const dims = src === "screen" ? `${cur.width || "?"}×${cur.height || "?"}` : `${canvas().width}×${canvas().height}`;
+			status(`● Felvétel: ${fmtTime((performance.now() - t0) / 1000)} · ${dims} · ${(live.size() / 1048576).toFixed(0)} MB`);
+			setTimeout(tick, 500);
+		};
+		tick();
 	}
 
 	async function stopLive() {
 		const l = live;
 		if (!l) return;
 		live = null;
-		viewer.removeEventListener("render.pass.end", l.onRender);
-		$id("vid_rec").textContent = "● Élő felvétel";
-		$id("vid_rec").classList.remove("rec");
 		status("Videó lezárása…");
-		try {
-			const name = await l.writer.close();
-			const msg = `${name} (${l.w}×${l.h}, ${fmtTime(l.writer.seconds())}, ${l.writer.frames()} képkocka)`;
-			if (l.error) status(`A felvétel hiba miatt leállt (${l.error.message}). Az addig felvett rész mentve: ${msg}`, true);
-			else status("Kész: " + msg);
-		} catch (e) {
-			status("Hiba a mentéskor: " + e.message, true);
-		}
+		try { if (l.rec.state !== "inactive") l.rec.stop(); } catch (e) { /* már leállt */ }
+		await Promise.race([l.done, new Promise(r => setTimeout(r, 5000))]);
+		l.stream.getTracks().forEach(t => t.stop());
+		$id("vid_rec").textContent = "● Felvétel indítása";
+		$id("vid_rec").classList.remove("rec");
 		leaveCapture();
 		setBusy(false);
+		updateKeys();
+		if (!l.chunks.length) { status("Nem készült felvétel" + (l.error ? `: ${l.error.message || l.error}` : "."), true); return; }
+		const name = fileName("felvetel").replace(/\.mp4$/, "." + l.ext);
+		const a = document.createElement("a");
+		a.href = URL.createObjectURL(new Blob(l.chunks, { type: l.rec.mimeType || "video/" + l.ext }));
+		a.download = name;
+		a.click();
+		setTimeout(() => URL.revokeObjectURL(a.href), 120000);
+		const secs = (performance.now() - l.t0) / 1000;
+		status(`Kész: ${name} (${fmtTime(secs)}, ${(l.size() / 1048576).toFixed(0)} MB) – a Letöltések mappába mentve.` +
+		       (l.error ? ` Figyelem: hiba miatt leállt (${l.error.message || l.error}).` : ""), !!l.error);
 	}
 
 	// ------------------------------------------------------------------ útvonal (flyover)
