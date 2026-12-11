@@ -14,7 +14,9 @@
 		        text-shadow:0 0 3px #000; pointer-events:none; }
 		#hint { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; z-index:20;
 		        background:#222; color:#eee; font:16px sans-serif; text-align:center; padding:2em; }
-		#pr_panel { position:absolute; top:10px; right:12px; z-index:15; width:250px; padding:10px 12px;
+		#pr_side { position:absolute; top:10px; right:12px; z-index:15; width:274px; display:flex;
+		           flex-direction:column; gap:8px; max-height:calc(100% - 50px); overflow-y:auto; }
+		#pr_panel, #vid_panel { position:relative; padding:10px 12px;
 		            background:rgba(25,32,38,.88); color:#eee; font:13px sans-serif; border-radius:6px;
 		            box-shadow:0 2px 8px rgba(0,0,0,.5); }
 		#pr_panel b.t { display:block; font-size:14px; margin-bottom:6px; cursor:pointer; user-select:none; }
@@ -27,7 +29,22 @@
 		#pr_panel .note { color:#aab; font-size:11.5px; margin-top:8px; line-height:1.35; }
 		#pr_panel button { margin-top:8px; background:#3a4a56; color:#eee; border:1px solid #567;
 		                   border-radius:3px; padding:3px 10px; cursor:pointer; }
-		#pr_panel.closed .body { display:none; }
+		#pr_panel.closed .body, #vid_panel.closed .body { display:none; }
+		#vid_panel { background:rgba(25,32,38,.88); color:#eee; font:13px sans-serif; border-radius:6px;
+		             box-shadow:0 2px 8px rgba(0,0,0,.5); }
+		#vid_panel b.t { display:block; font-size:14px; margin-bottom:6px; cursor:pointer; user-select:none; }
+		#vid_panel .grid { display:grid; grid-template-columns:auto 1fr; gap:5px 8px; align-items:center; margin:6px 0; }
+		#vid_panel select, #vid_panel input[type=number] { background:#111; color:#eee; border:1px solid #555;
+		             border-radius:3px; padding:2px 4px; width:100%; box-sizing:border-box; }
+		#vid_panel button { margin:6px 4px 0 0; background:#3a4a56; color:#eee; border:1px solid #567;
+		             border-radius:3px; padding:3px 8px; cursor:pointer; }
+		#vid_panel button:disabled { opacity:.45; cursor:default; }
+		#vid_panel button.main { background:#2563eb; border-color:#2563eb; }
+		#vid_panel button.rec { background:#dc2626; border-color:#dc2626; }
+		#vid_panel h4 { margin:10px 0 2px; font-size:12.5px; color:#cfd8e3; border-top:1px solid #3a4a56; padding-top:8px; }
+		#vid_panel .note { color:#aab; font-size:11.5px; margin-top:6px; line-height:1.35; }
+		#vid_status { color:#aab; font-size:11.5px; margin-top:8px; min-height:1em; line-height:1.35; }
+		body.vid-capturing #potree_render_area { outline:2px solid #dc2626; }
 	</style>
 </head>
 <body>
@@ -49,11 +66,14 @@
 	<script src="./libs/jstree/jstree.js"></script>
 	<script src="./libs/potree/potree.js"></script>
 	<script src="./libs/plasio/js/laslaz.js"></script>
+	<script src="./video/mp4-muxer.js"></script>
+	<script src="./video/video.js"></script>
 
 	<div class="potree_container" style="position:absolute; width:100%; height:100%; left:0; top:0;">
 		<div id="potree_render_area"></div>
 		<div id="potree_sidebar_container"></div>
 	</div>
+	<div id="pr_side">
 	<div id="pr_panel">
 		<b class="t" id="pr_toggle" title="Kattints az összecsukáshoz">⚙ Megjelenítés ▾</b>
 		<div class="body">
@@ -75,6 +95,50 @@
 			Adaptív módban a pontok kevés betöltött pontnál nagyobbak, hogy ne legyen lyukas a kép –
 			ilyenkor a pontméretet itt csökkentheted, vagy válts Fix módra.</div>
 		</div>
+	</div>
+	<div id="vid_panel" class="closed">
+		<b class="t" id="vid_toggle" title="Kattints a kinyitáshoz">🎬 Videó (MP4) ▾</b>
+		<div class="body">
+			<div class="grid">
+				<span>Felbontás</span>
+				<select id="vid_res">
+					<option value="native">Natív</option>
+					<option value="1920x1080">1920 × 1080 (Full HD)</option>
+					<option value="2560x1440">2560 × 1440 (QHD)</option>
+					<option value="3840x2160">3840 × 2160 (4K)</option>
+				</select>
+				<span>Képkocka</span>
+				<select id="vid_fps"><option value="60">60 fps</option><option value="30">30 fps</option></select>
+				<span>Bitráta</span>
+				<select id="vid_bitrate">
+					<option value="25">25 Mbps (jó)</option>
+					<option value="50" selected>50 Mbps (magas)</option>
+					<option value="100">100 Mbps (nagyon magas)</option>
+					<option value="160">160 Mbps (extrém)</option>
+				</select>
+			</div>
+			<h4>Élő felvétel</h4>
+			<button id="vid_rec" class="main">● Élő felvétel</button>
+			<div class="note">Azt veszi fel, amit a nézőben csinálsz (egérrel, billentyűkkel).</div>
+			<h4>Flyover útvonalon</h4>
+			<div class="note">Állítsd be a nézetet, és add hozzá kulcspontként; ismételd meg. A program sima ívet
+			húz a pontok között, és képkockánként renderel – akkor is egyenletes, ha a gép lassan rajzol.</div>
+			<button id="vid_add">+ Kulcspont</button><button id="vid_undo">Utolsó törlése</button><button id="vid_clear">Mind</button>
+			<div class="grid">
+				<span id="vid_keys">nincs kulcspont</span><span></span>
+				<span>Időtartam</span>
+				<span><input type="number" id="vid_dur" min="2" max="3600" step="1" value="20" style="width:60px"> mp</span>
+			</div>
+			<label style="display:block"><input type="checkbox" id="vid_ease" checked> lágy indulás és megállás</label>
+			<button id="vid_first">Ugrás az elejére</button><button id="vid_play">▶ Előnézet</button>
+			<button id="vid_render" class="main">⬇ Videó készítése</button><button id="vid_cancel" style="display:none">Megszakítás</button>
+			<div><button id="vid_save">Útvonal mentése</button><button id="vid_load">Útvonal betöltése</button>
+			<input type="file" id="vid_file" accept=".json" style="display:none"></div>
+			<div id="vid_status"></div>
+			<div class="note">Csak a 3D-s kép kerül a videóba, a menük és panelek nem. A felvétel ideje alatt a kép
+			élesebb, de lassabb lehet; piros keret jelzi.</div>
+		</div>
+	</div>
 	</div>
 	<div id="info">{{TITLE}} · {{POINTS}} pont · Pontfelhő Ritkító</div>
 
@@ -139,7 +203,9 @@
 				m.size = DEF.size; m.pointSizeType = Potree.PointSizeType.ADAPTIVE;
 				showSize(); showMode();
 			});
-			$("#pr_panel").on("keydown keyup keypress", e => e.stopPropagation());  // gépelés ne mozgassa a kamerát
+			$("#pr_panel, #vid_panel").on("keydown keyup keypress", e => e.stopPropagation());  // gépelés ne mozgassa a kamerát
+			$("#vid_toggle").on("click", () => $("#vid_panel").toggleClass("closed"));
+			PontfelhoVideo.init(viewer);
 			$("#pr_toggle").on("click", () => $("#pr_panel").toggleClass("closed"));
 			viewer.addEventListener("point_budget_changed", showBudget);  // a bal oldali csúszkával szinkronban
 			m.addEventListener?.("point_size_changed", showSize);

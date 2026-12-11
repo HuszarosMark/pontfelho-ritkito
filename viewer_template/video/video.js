@@ -1,0 +1,396 @@
+/* Pontfelhő Ritkító – videófelvétel a Potree nézőhöz (élő felvétel és útvonalas flyover, MP4 / H.264).
+   Csak a 3D-s vásznat veszi fel (a menük és panelek nem kerülnek a videóba). Minden a böngészőben fut. */
+(function () {
+	"use strict";
+
+	const CODECS = ["avc1.640034", "avc1.640033", "avc1.64003C", "avc1.640028"];   // High 5.2, 5.1, 6.0, 4.0
+	const SCALES = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
+
+	let viewer, panel, busy = false, cancel = false;
+	const keys = [];          // kulcspontok: {p:[x,y,z], t:[x,y,z]}
+
+	// ------------------------------------------------------------------ segédek
+	const $id = id => document.getElementById(id);
+	const sleepFrame = () => new Promise(r => requestAnimationFrame(() => r()));
+	const even = n => Math.max(2, Math.floor(n / 2) * 2);
+	const fmtTime = s => s < 60 ? `${Math.round(s)} mp` : `${Math.floor(s / 60)} perc ${Math.round(s % 60)} mp`;
+
+	function status(msg, isErr) {
+		const el = $id("vid_status");
+		el.textContent = msg;
+		el.style.color = isErr ? "#fca5a5" : "#aab";
+	}
+
+	function setBusy(on, label) {
+		busy = on;
+		panel.querySelectorAll("button, select, input").forEach(b => {
+			if (b.id !== "vid_cancel" && b.id !== "vid_rec") b.disabled = on;
+		});
+		$id("vid_cancel").style.display = on && label === "render" ? "" : "none";
+		$id("vid_rec").disabled = on && label !== "live";
+	}
+
+	function canvas() { return viewer.renderer.domElement; }
+
+	// ------------------------------------------------------------------ kódoló + MP4
+	async function pickCodec(w, h, fps, bitrate) {
+		for (const codec of CODECS) {
+			const cfg = { codec, width: w, height: h, bitrate, framerate: fps, latencyMode: "quality",
+			              avc: { format: "avc" } };
+			try {
+				const s = await VideoEncoder.isConfigSupported(cfg);
+				if (s.supported) return cfg;
+			} catch (e) { /* próbáljuk a következőt */ }
+		}
+		throw new Error(`A böngésző nem tud ${w}×${h} H.264 videót kódolni. Válassz kisebb felbontást.`);
+	}
+
+	async function openTarget(suggested) {
+		// Chrome/Edge: közvetlenül fájlba ír (nagy videónál sem fogy el a memória)
+		if (window.showSaveFilePicker) {
+			const handle = await window.showSaveFilePicker({
+				suggestedName: suggested,
+				types: [{ description: "MP4 videó", accept: { "video/mp4": [".mp4"] } }],
+			});
+			const stream = await handle.createWritable();
+			return { target: new Mp4Muxer.FileSystemWritableFileStreamTarget(stream),
+			         finish: async () => { await stream.close(); return handle.name; } };
+		}
+		const target = new Mp4Muxer.ArrayBufferTarget();
+		return { target, finish: async () => {
+			const a = document.createElement("a");
+			a.href = URL.createObjectURL(new Blob([target.buffer], { type: "video/mp4" }));
+			a.download = suggested;
+			a.click();
+			setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+			return suggested;
+		} };
+	}
+
+	async function createWriter(w, h, fps, bitrate, name) {
+		if (typeof VideoEncoder === "undefined")
+			throw new Error("Ez a böngésző nem támogatja a videókódolást (WebCodecs). Használj Chrome-ot vagy Edge-et.");
+		const cfg = await pickCodec(w, h, fps, bitrate);
+		const out = await openTarget(name);
+		const muxer = new Mp4Muxer.Muxer({ target: out.target, fastStart: false,
+		                                   video: { codec: "avc", width: w, height: h, frameRate: fps },
+		                                   firstTimestampBehavior: "offset" });
+		let err = null;
+		const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+		                               error: e => { err = e; } });
+		enc.configure(cfg);
+		let n = 0, firstTs = null, lastTs = 0;
+		return {
+			async add(frameSource, tsMicro, keyFrame) {
+				if (err) throw err;
+				while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 5));
+				const f = new VideoFrame(frameSource, { timestamp: Math.round(tsMicro),
+				                                         visibleRect: { x: 0, y: 0, width: w, height: h } });
+				enc.encode(f, { keyFrame: keyFrame || n % (fps * 2) === 0 });
+				if (firstTs === null) firstTs = tsMicro;
+				lastTs = tsMicro;
+				f.close();
+				n++;
+			},
+			async close() {
+				await enc.flush();
+				enc.close();
+				muxer.finalize();
+				return out.finish();
+			},
+			frames: () => n,
+			seconds: () => firstTs === null ? 0 : (lastTs - firstTs) / 1e6 + 1 / fps,
+		};
+	}
+
+	// ------------------------------------------------------------------ felbontás
+	// A Potree EDL-renderelője a vászon "CSS" méretével számol, ezért a natív felbontást a scaleFactor adja
+	// (a vászon puffere nagyobb, a megjelenítés CSS-ben a helyén marad).
+	const area = () => viewer.renderArea;
+	let saved = null;
+
+	function enterCapture(mode) {
+		const a = area();
+		saved = { sf: viewer.scaleFactor, style: a.getAttribute("style") || "" };
+		document.body.classList.add("vid-capturing");
+		if (mode === "native") {
+			viewer.scaleFactor = window.devicePixelRatio || 1;
+		} else {
+			const [W, H] = mode.split("x").map(Number);
+			const maxW = a.parentElement.clientWidth, maxH = a.parentElement.clientHeight;
+			let sf = SCALES.find(s => Number.isInteger(W / s) && Number.isInteger(H / s) && W / s <= maxW && H / s <= maxH);
+			if (!sf) sf = SCALES.find(s => Number.isInteger(W / s) && Number.isInteger(H / s)) || 1;
+			a.style.width = (W / sf) + "px";
+			a.style.height = (H / sf) + "px";
+			a.style.right = "auto";
+			a.style.bottom = "auto";
+			viewer.scaleFactor = sf;
+		}
+	}
+
+	function leaveCapture() {
+		if (!saved) return;
+		viewer.scaleFactor = saved.sf;
+		area().setAttribute("style", saved.style);
+		document.body.classList.remove("vid-capturing");
+		saved = null;
+	}
+
+	async function captureSize() {
+		await sleepFrame(); await sleepFrame();          // a Potree a következő képkockánál méretez át
+		const c = canvas();
+		return [even(c.width), even(c.height)];
+	}
+
+	function settings() {
+		return { res: $id("vid_res").value, fps: Number($id("vid_fps").value),
+		         bitrate: Number($id("vid_bitrate").value) * 1e6 };
+	}
+
+	function fileName(kind) {
+		const d = new Date(), p = n => String(n).padStart(2, "0");
+		const base = (document.title.split(" – ")[0] || "pontfelho").replace(/[\\/:*?"<>|]+/g, "_");
+		return `${base}_${kind}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.mp4`;
+	}
+
+	// ------------------------------------------------------------------ élő felvétel
+	let live = null;
+
+	async function toggleLive() {
+		if (live) return stopLive();
+		if (busy) return;
+		const s = settings();
+		try {
+			enterCapture(s.res);
+			const [w, h] = await captureSize();
+			const writer = await createWriter(w, h, s.fps, s.bitrate, fileName("felvetel"));
+			setBusy(true, "live");
+			const t0 = performance.now();
+			let last = -1e9;
+			const onRender = () => {
+				const now = performance.now();
+				if (now - last < 1000 / s.fps - 2) return;   // legfeljebb a választott képkocka/mp
+				last = now;
+				writer.add(canvas(), (now - t0) * 1000).catch(e => { status("Hiba: " + e.message, true); stopLive(); });
+			};
+			viewer.addEventListener("render.pass.end", onRender);
+			live = { writer, onRender, t0, w, h };
+			$id("vid_rec").textContent = "■ Felvétel leállítása";
+			$id("vid_rec").classList.add("rec");
+			const tick = () => {
+				if (!live) return;
+				status(`● Felvétel: ${fmtTime(live.writer.seconds())} · ${w}×${h} · ${live.writer.frames()} képkocka`);
+				setTimeout(tick, 500);
+			};
+			tick();
+		} catch (e) {
+			leaveCapture();
+			if (e.name !== "AbortError") status("Hiba: " + e.message, true);
+		}
+	}
+
+	async function stopLive() {
+		const l = live;
+		live = null;
+		viewer.removeEventListener("render.pass.end", l.onRender);
+		$id("vid_rec").textContent = "● Élő felvétel";
+		$id("vid_rec").classList.remove("rec");
+		status("Videó lezárása…");
+		try {
+			const name = await l.writer.close();
+			status(`Kész: ${name} (${l.w}×${l.h}, ${fmtTime(l.writer.seconds())}, ${l.writer.frames()} képkocka)`);
+		} catch (e) {
+			status("Hiba a mentéskor: " + e.message, true);
+		}
+		leaveCapture();
+		setBusy(false);
+	}
+
+	// ------------------------------------------------------------------ útvonal (flyover)
+	const V = (a) => viewer.scene.view.position.clone().set(a[0], a[1], a[2]);
+
+	// centripetális Catmull–Rom görbe (alfa = 0,5) a pontokon át; u: 0..1
+	function catmull(pts) {
+		const n = pts.length;
+		const ext = [];
+		ext.push(pts[0].map((v, k) => 2 * v - pts[1][k]));          // végpontok tükrözése
+		pts.forEach(q => ext.push(q));
+		ext.push(pts[n - 1].map((v, k) => 2 * v - pts[n - 2][k]));
+		const d = (a, b) => Math.pow(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), 0.5) || 1e-6;
+		const lerp = (a, b, ta, tb, t) => a.map((v, k) => ((tb - t) * v + (t - ta) * b[k]) / (tb - ta));
+		return (u) => {
+			const segs = n - 1;
+			let x = Math.min(segs - 1e-9, Math.max(0, u * segs));
+			const i = Math.floor(x), f = x - i;
+			const p0 = ext[i], p1 = ext[i + 1], p2 = ext[i + 2], p3 = ext[i + 3];
+			const t0 = 0, t1 = t0 + d(p0, p1), t2 = t1 + d(p1, p2), t3 = t2 + d(p2, p3);
+			const t = t1 + f * (t2 - t1);
+			const a1 = lerp(p0, p1, t0, t1, t), a2 = lerp(p1, p2, t1, t2, t), a3 = lerp(p2, p3, t2, t3, t);
+			const b1 = lerp(a1, a2, t0, t2, t), b2 = lerp(a2, a3, t1, t3, t);
+			return lerp(b1, b2, t1, t2, t);
+		};
+	}
+
+	function addKey() {
+		const v = viewer.scene.view;
+		const p = v.position.clone(), t = v.getPivot();
+		keys.push({ p: [p.x, p.y, p.z], t: [t.x, t.y, t.z] });
+		updateKeys();
+	}
+
+	function updateKeys() {
+		$id("vid_keys").textContent = keys.length ? `${keys.length} kulcspont` : "nincs kulcspont";
+		const can = keys.length >= 2 && !busy;
+		$id("vid_play").disabled = !can;
+		$id("vid_render").disabled = !can;
+		$id("vid_undo").disabled = !keys.length || busy;
+		$id("vid_clear").disabled = !keys.length || busy;
+		$id("vid_save").disabled = !keys.length || busy;
+	}
+
+	// Catmull–Rom görbe a kulcspontokon át, egyenletes sebességgel (ívhossz szerint)
+	function buildPath() {
+		const fP = catmull(keys.map(k => k.p)), fT = catmull(keys.map(k => k.t));
+		const curveP = { getPoint: u => V(fP(u)) }, curveT = { getPoint: u => V(fT(u)) };
+		const N = Math.max(200, keys.length * 200);
+		const len = [0];
+		let prev = curveP.getPoint(0);
+		for (let i = 1; i <= N; i++) {
+			const q = curveP.getPoint(i / N);
+			len.push(len[i - 1] + q.distanceTo(prev) + 1e-9);
+			prev = q;
+		}
+		const total = len[N];
+		const ease = $id("vid_ease").checked;
+		return (t) => {                           // t: 0..1 idő → kamera
+			if (ease) t = t * t * (3 - 2 * t);
+			const target = t * total;
+			let lo = 0, hi = N;
+			while (hi - lo > 1) { const m = (lo + hi) >> 1; if (len[m] < target) lo = m; else hi = m; }
+			const u = (lo + (target - len[lo]) / Math.max(1e-9, len[hi] - len[lo])) / N;
+			return { p: curveP.getPoint(Math.min(1, u)), t: curveT.getPoint(Math.min(1, u)) };
+		};
+	}
+
+	function applyCam(c) {
+		const v = viewer.scene.view;
+		v.position.copy(c.p);
+		v.lookAt(c.t);
+	}
+
+	async function playPreview() {
+		if (keys.length < 2 || busy) return;
+		const path = buildPath(), dur = Number($id("vid_dur").value);
+		setBusy(true, "render");
+		cancel = false;
+		const t0 = performance.now();
+		while (!cancel) {
+			const t = (performance.now() - t0) / 1000 / dur;
+			if (t >= 1) break;
+			applyCam(path(t));
+			status(`Előnézet: ${fmtTime(t * dur)} / ${fmtTime(dur)}`);
+			await sleepFrame();
+		}
+		applyCam(path(1));
+		status(cancel ? "Előnézet megszakítva." : "Előnézet vége.");
+		setBusy(false);
+		updateKeys();
+	}
+
+	// minden képkockánál megvárjuk, hogy a látható pontok betöltődjenek → egyenletes, éles videó
+	async function settle(maxMs) {
+		const pc = viewer.scene.pointclouds[0];
+		const t0 = performance.now();
+		let lastN = -1, stable = 0;
+		await sleepFrame();
+		while (performance.now() - t0 < maxMs) {
+			await sleepFrame();
+			const n = pc ? pc.numVisiblePoints : 0;
+			if (n === lastN && Potree.numNodesLoading === 0) { if (++stable >= 2) return; }
+			else stable = 0;
+			lastN = n;
+		}
+	}
+
+	async function renderVideo() {
+		if (keys.length < 2 || busy) return;
+		const s = settings(), dur = Number($id("vid_dur").value);
+		const frames = Math.max(2, Math.round(dur * s.fps));
+		const path = buildPath();
+		cancel = false;
+		let writer = null;
+		try {
+			enterCapture(s.res);
+			const [w, h] = await captureSize();
+			writer = await createWriter(w, h, s.fps, s.bitrate, fileName("flyover"));
+			setBusy(true, "render");
+			const t0 = performance.now();
+			for (let i = 0; i < frames && !cancel; i++) {
+				applyCam(path(i / (frames - 1)));
+				await settle(i === 0 ? 20000 : 4000);
+				await writer.add(canvas(), i * 1e6 / s.fps, i === 0);
+				if (i % 5 === 0) {
+					const el = (performance.now() - t0) / 1000, eta = el / (i + 1) * (frames - i - 1);
+					status(`Renderelés: ${i + 1} / ${frames} képkocka (${w}×${h}) · hátravan kb. ${fmtTime(eta)}`);
+				}
+			}
+			status("Videó lezárása…");
+			const name = await writer.close();
+			status(cancel ? `Megszakítva – az eddigi rész mentve: ${name}`
+			              : `Kész: ${name} (${w}×${h}, ${s.fps} fps, ${fmtTime(dur)})`);
+		} catch (e) {
+			if (e.name !== "AbortError") status("Hiba: " + e.message, true);
+			else status("Mentés megszakítva.");
+		}
+		leaveCapture();
+		setBusy(false);
+		updateKeys();
+	}
+
+	// útvonal mentése / betöltése JSON-ként (a kulcspontok így nem vesznek el bezáráskor)
+	function savePath() {
+		const a = document.createElement("a");
+		a.href = URL.createObjectURL(new Blob([JSON.stringify({ keys, duration: Number($id("vid_dur").value) }, null, 1)],
+		                                      { type: "application/json" }));
+		a.download = "flyover_utvonal.json";
+		a.click();
+	}
+
+	function loadPath(file) {
+		file.text().then(txt => {
+			const d = JSON.parse(txt);
+			if (!Array.isArray(d.keys)) throw new Error("hibás fájl");
+			keys.length = 0;
+			d.keys.forEach(k => keys.push({ p: k.p, t: k.t }));
+			if (d.duration) $id("vid_dur").value = d.duration;
+			updateKeys();
+			if (keys.length) applyCam({ p: V(keys[0].p), t: V(keys[0].t) });
+			status(`Útvonal betöltve: ${keys.length} kulcspont.`);
+		}).catch(e => status("Az útvonal nem tölthető be: " + e.message, true));
+	}
+
+	// ------------------------------------------------------------------ indítás
+	window.PontfelhoVideo = {
+		_debug: { keys, buildPath: () => buildPath() },
+		init(v) {
+			viewer = v;
+			panel = $id("vid_panel");
+			$id("vid_rec").onclick = toggleLive;
+			$id("vid_add").onclick = addKey;
+			$id("vid_undo").onclick = () => { keys.pop(); updateKeys(); };
+			$id("vid_clear").onclick = () => { if (confirm("Törlöd az összes kulcspontot?")) { keys.length = 0; updateKeys(); } };
+			$id("vid_play").onclick = playPreview;
+			$id("vid_render").onclick = renderVideo;
+			$id("vid_cancel").onclick = () => { cancel = true; };
+			$id("vid_save").onclick = savePath;
+			$id("vid_load").onclick = () => $id("vid_file").click();
+			$id("vid_file").onchange = e => { if (e.target.files[0]) loadPath(e.target.files[0]); e.target.value = ""; };
+			$id("vid_first").onclick = () => { if (keys.length) applyCam({ p: V(keys[0].p), t: V(keys[0].t) }); };
+			const dpr = window.devicePixelRatio || 1;
+			$id("vid_res").options[0].text = `Natív (ablak × ${dpr.toFixed(2).replace(/\.?0+$/, "")})`;
+			if (typeof VideoEncoder === "undefined")
+				status("Ez a böngésző nem tud videót kódolni – használj Chrome-ot vagy Edge-et.", true);
+			updateKeys();
+		},
+	};
+})();

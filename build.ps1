@@ -27,6 +27,7 @@ dotnet publish viewer_server\PontfelhoNezo.csproj -c Release -r win-x64 --self-c
   -p:PublishSingleFile=true -p:PublishTrimmed=true -p:EnableCompressionInSingleFile=true -o build\viewer_server
 Copy-Item build\viewer_server\PontfelhoNezo.exe build\potree\ -Force
 Copy-Item viewer_template\index.html build\potree\index.html -Force
+Copy-Item viewer_template\video build\potree\ -Recurse -Force
 
 .\.venv\Scripts\pyinstaller --noconfirm --clean --windowed --name PontfelhoRitkito --icon assets\icon.ico `
   --add-binary "build\lgsx_reader\LgsxReader.exe;lgsx_reader" --add-data "build\potree;potree" --add-data "assets\icon.png;assets" --collect-all pyfqmr `
