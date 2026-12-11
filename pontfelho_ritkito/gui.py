@@ -50,6 +50,25 @@ def cleanup_old_previews():
             shutil.rmtree(d, ignore_errors=True)
 
 
+def _free_ram() -> int:
+    """Szabad fizikai memória bájtban (Windows); 0, ha nem kérdezhető le."""
+    try:
+        import ctypes
+
+        class MS(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        m = MS()
+        m.dwLength = ctypes.sizeof(MS)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        return int(m.ullAvailPhys)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def fmt_n(n: int) -> str:
     return f"{n:,}".replace(",", " ")
 
@@ -200,13 +219,6 @@ class MainWindow(QMainWindow):
         r.addWidget(b_in)
         c1.addLayout(r)
         r = QHBoxLayout()
-        r.addWidget(QLabel("Előritkítás beolvasáskor:"))
-        self.pre_step = QSpinBox()
-        self.pre_step.setRange(1, 1000)
-        self.pre_step.setPrefix("minden ")
-        self.pre_step.setSuffix(". pont")
-        self.pre_step.setToolTip("Nagyon nagy fájlnál csak minden N-edik pontot olvassa be (memória kímélése).")
-        r.addWidget(self.pre_step)
         r.addStretch(1)
         self.b_load = QPushButton("Beolvasás és sűrűség mérése")
         self.b_load.setObjectName("primary")
@@ -441,9 +453,11 @@ class MainWindow(QMainWindow):
             if info.point_count == 0:
                 self.msg("A fájlban nem található olvasható pont – ezt a változatot a beépített olvasó nem ismeri. "
                          "Exportáld a felhőt E57-be a Cyclone-ból, és azt nyisd meg.")
-            self.pre_step.setValue(max(1, math.ceil(info.point_count / 150_000_000)))
-            if self.pre_step.value() > 1:
-                self.msg(f"Nagy fájl: előritkítás javasolt (minden {self.pre_step.value()}. pont).")
+            need, avail = info.point_count * 64, _free_ram()   # ~64 bájt/pont csúcs a beolvasásnál
+            if avail and need > avail:
+                self.msg(f"Figyelem: a beolvasáshoz kb. {need / 2**30:.0f} GB memória kellhet, most "
+                         f"{avail / 2**30:.0f} GB szabad. Zárj be más programokat, különben a beolvasás "
+                         "lassú lehet vagy elfogyhat a memória.")
 
         self.run(job, done=done)
 
@@ -454,7 +468,7 @@ class MainWindow(QMainWindow):
             return
 
         def job(progress):
-            pc = core.load_cloud(path, self.pre_step.value(), progress)
+            pc = core.load_cloud(path, 1, progress)
             progress(0.97, "Pontsűrűség mérése…")
             s = core.estimate_spacing(pc.xyz)
             return pc, s
@@ -472,8 +486,7 @@ class MainWindow(QMainWindow):
             f"{Path(self.in_path.text()).name} · ≈ {fmt_n(int(dens))} pont/m² felületen · "
             f"szín: {'van' if pc.rgb is not None else 'nincs'} · "
             f"intenzitás: {'van' if pc.intensity is not None else 'nincs'}"
-            + (f"<br><i>Előritkítva beolvasva (minden {self.pre_step.value()}. pont) – az eredeti fájl sűrűbb.</i>"
-               if self.pre_step.value() > 1 else "")
+
         )
         self.msg(f"Beolvasva: {fmt_n(len(pc))} pont, pontköz {s_mm:.2f} mm")
         self.t_points.setText(fmt_n(len(pc)))
@@ -665,7 +678,7 @@ class MainWindow(QMainWindow):
     def view_reduced(self):
         if self.cloud is None:
             return
-        key = (self.in_path.text().strip(), self.pre_step.value(), round(self.voxel_m(), 9))
+        key = (self.in_path.text().strip(), round(self.voxel_m(), 9))
         if key == self._preview_key and self._preview_dir and core.is_potree_view(self._preview_dir):
             if self._preview_proc is not None and self._preview_proc.poll() is None:
                 self._preview_proc.kill()
@@ -685,7 +698,7 @@ class MainWindow(QMainWindow):
         def done(n):
             self._preview_dir, self._preview_key = folder, key
             self._preview_proc = core.open_potree(folder, hidden=True)
-            self.msg(f"Előnézet megnyitva a böngészőben ({fmt_n(n)} pont, rács {key[2] * 1000:.2f} mm).")
+            self.msg(f"Előnézet megnyitva a böngészőben ({fmt_n(n)} pont, rács {key[1] * 1000:.2f} mm).")
 
         self.run(job, done=done)
 

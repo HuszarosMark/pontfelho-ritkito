@@ -37,7 +37,7 @@ A [Releases](../../releases) oldalról töltsd le a `PontfelhoRitkito-Setup-x.y.
 
 ## Használat
 
-1. **Tallózás…** → válaszd ki a fájlt. Nagyon nagy (150 millió pont feletti) felhőnél a program előritkítást javasol (minden N-edik pontot olvassa be), hogy elférjen a memóriában.
+1. **Tallózás…** → válaszd ki a fájlt. A program mindig a teljes felhőt olvassa be. Ha a fájl nagyobb, mint amennyi szabad memória van, figyelmeztet.
 2. **Beolvasás és sűrűség mérése**.
 3. Állítsd a **Rácsméret** csúszkát. Elengedéskor kiszámolja, hány pont marad, és megméri az új átlagos pontközt.
    - **Ritkított felhő megnézése**: mentés nélkül megnyitja a ritkított felhőt a böngészőben (Potree), forgatható és mérhető. A **Mentett nézet megnyitása…** gombbal egy korábban mentett Potree nézet mappát lehet megnyitni. A programból nyitott nézetek a program bezárásakor bezárulnak, az ideiglenes előnézet törlődik.
@@ -54,7 +54,7 @@ Követelmények: Python 3.12, .NET 8 SDK, Inno Setup 6.
 .\build.ps1
 ```
 
-Eredmény: `dist\PontfelhoRitkito-Setup-1.3.2.exe`.
+Eredmény: `dist\PontfelhoRitkito-Setup-1.3.3.exe`.
 
 Felépítés:
 
