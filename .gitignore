@@ -11,3 +11,12 @@ lgsx_reader/obj/
 bin/
 obj/
 *.pclb
+# felhasználói adat- és kimeneti fájlok
+/*.e57
+/*.stl
+/*.las
+/*.laz
+/*.pts
+/*.ply
+/*.xyz
+/*.csv

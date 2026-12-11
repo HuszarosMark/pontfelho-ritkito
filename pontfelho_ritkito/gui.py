@@ -115,8 +115,11 @@ class MainWindow(QMainWindow):
         self.b_save = QPushButton("Mentés")
         self.b_save.setEnabled(False)
         self.b_save.clicked.connect(self.save_cloud)
-        note = QLabel("ℹ LGSX fájlt csak a Leica saját (licences) SDK-ja tud írni. Mentsd E57-be, majd a "
-                      "Cyclone REGISTER 360-ban importáld, és onnan publikáld LGSX-ként.")
+        note = QLabel("ℹ <b>TruView</b>: csak LGS/LGSX-et nyit meg, ezt pedig csak a Leica Cyclone tud írni. Mentsd "
+                      "<b>E57</b>-be, a Cyclone REGISTER 360 PLUS-ban importáld, és onnan publikáld LGSX-ként.<br>"
+                      "ℹ <b>NX</b>: a felülethez a lenti <b>STL</b> (File › Import › STL), kevés ponthoz a <b>CSV</b> "
+                      "(File › Import › Points from File). Ha együtt használod őket, az STL-nél kapcsold ki az "
+                      "origóba tolást, és kapcsold be a m → mm átváltást, hogy fedjék egymást.")
         note.setWordWrap(True)
         note.setStyleSheet("color:#555")
         l_out.addWidget(QLabel("Formátum:"), 0, 0)
@@ -377,6 +380,14 @@ class MainWindow(QMainWindow):
         path = self.out_path.text().strip()
         if self.cloud is None or not self.check_target(path):
             return
+        if Path(path).suffix.lower() == ".csv":
+            n = len(self.reduced) if self.reduced is not None else len(self.cloud)
+            if n > core.NX_CSV_WARN and QMessageBox.question(
+                    self, "Sok pont az NX-hez",
+                    f"A ritkított felhő {fmt_n(n)} pontból áll. Az NX minden pontot külön objektumként hoz létre, "
+                    f"ezért {fmt_n(core.NX_CSV_WARN)} pont fölött nagyon lassú lehet.\n"
+                    "Növeld a rácsméretet, vagy használd az STL exportot. Így is mented?") != QMessageBox.Yes:
+                return
 
         def job(progress):
             r = self.get_reduced(progress)

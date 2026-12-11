@@ -9,7 +9,7 @@ Egyszerű Windows-program pontfelhők (elsősorban **Leica LGSX**) ritkításár
 1. **Beolvas**: LGSX, LGS, E57, LAS/LAZ, PTS, PTX, PLY, RCS, XYZ/TXT/CSV, PCD …
 2. **Felismeri a jelenlegi sűrűséget**: átlagos pontköz (mm) és pont/m².
 3. **Csúszkán** (vagy mm-ben) beállítod a ritkító rács méretét. Látod, hány pont marad, és mennyi lett a ténylegesen mért új pontköz.
-4. **Menti** a ritkított felhőt: **E57**, LAS 1.4, LAZ, PTS, PLY vagy XYZ formátumba. A színt és az intenzitást megtartja, a koordináták pontosak maradnak (geodéziai koordinátáknál is).
+4. **Menti** a ritkított felhőt: **E57**, LAS 1.4, LAZ, PTS, PLY, XYZ vagy **CSV (NX pontok, mm)** formátumba. A színt és az intenzitást megtartja, a koordináták pontosak maradnak (geodéziai koordinátáknál is).
 5. **Low poly STL**: Poisson-felületet illeszt, majd a megadott háromszögszámra (1 000 – 1 000 000) egyszerűsít. Kérésre origóba tolja a modellt, és méterről mm-re skálázza.
 
 ## Fontos: LGSX mentés
@@ -20,6 +20,15 @@ Ezért a program LGSX-be nem ment. Helyette:
 > Mentsd **E57**-be → a Cyclone REGISTER 360-ban importáld → onnan publikáld **LGSX**-ként.
 
 Az LGSX beolvasása a független, MIT licencű [PclIO](https://github.com/IOExtend/PclIO) könyvtár javított, beépített példányával történik (`third_party/PclIO`, lásd [PATCHES.md](third_party/PclIO/PATCHES.md)). Ez **kísérleti** olvasó (a 22-es verziójú pontblokkokat ismeri). Ha egy fájlt nem tud beolvasni, a program kiírja a hibát; ilyenkor exportáld a felhőt E57-be a Cyclone-ból.
+
+## Melyik kimenet mire való
+
+| Cél | Kimenet | Teendő |
+| --- | --- | --- |
+| **Leica TruView** | E57 → LGSX | A TruView csak LGS/LGSX-et nyit meg, ezt csak a Leica Cyclone tudja írni. A ritkított **E57**-et importáld a Cyclone REGISTER 360 PLUS-ba, és publikáld LGSX-ként. (Az eredeti LGSX-et a TruView közvetlenül is megnyitja.) |
+| **Siemens NX – felület** | **STL** | File › Import › STL. Az NX facet/convergent testként hozza be. Mm-es part esetén kapcsold be a m → mm átváltást. |
+| **Siemens NX – pontok** | **CSV** (mm) | File › Import › Points from File. Minden pont külön objektum lesz, ezért legfeljebb kb. 100 000 pontot használj. Ha az STL-lel együtt használod, az STL-nél kapcsold ki az origóba tolást. |
+| Egyéb (ReCap, CloudCompare, Cyclone 3DR …) | E57 / LAS / LAZ / PTS | Közvetlenül megnyitható. |
 
 ## Telepítés
 
@@ -43,7 +52,7 @@ Követelmények: Python 3.12, .NET 8 SDK, Inno Setup 6.
 .\build.ps1
 ```
 
-Eredmény: `dist\PontfelhoRitkito-Setup-1.0.1.exe`.
+Eredmény: `dist\PontfelhoRitkito-Setup-1.0.2.exe`.
 
 Felépítés:
 

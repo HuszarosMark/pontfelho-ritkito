@@ -34,7 +34,10 @@ OUTPUT_FORMATS = {
     "PTS – Leica ASCII (*.pts)": ".pts",
     "PLY (*.ply)": ".ply",
     "XYZ szöveg (*.xyz)": ".xyz",
+    "CSV – NX pontok, mm-ben (File › Import › Points from File) (*.csv)": ".csv",
 }
+
+NX_CSV_WARN = 100_000  # ennél több pont az NX-ben már nagyon lassú (minden pont külön objektum)
 
 
 def _creationflags() -> int:
@@ -355,6 +358,8 @@ def export_cloud(pc: PointCloud, path: str, progress: ProgressCb = None) -> None
         _write_ply(pc, tmp)
     elif ext in (".pts", ".xyz"):
         _write_text(pc, tmp, pts=(ext == ".pts"))
+    elif ext == ".csv":
+        _write_nx_csv(pc, tmp)
     else:
         raise ValueError(f"Nem támogatott kimeneti formátum: {ext}")
     os.replace(tmp, path)
@@ -400,6 +405,14 @@ def _write_text(pc: PointCloud, path: str, pts: bool) -> None:
             else:
                 block = np.column_stack([pc.xyz[s:e], rgb[s:e]])
                 np.savetxt(f, block, fmt="%.4f %.4f %.4f %d %d %d")
+
+
+def _write_nx_csv(pc: PointCloud, path: str) -> None:
+    """NX „Import Points from File”: soronként x,y,z vesszővel, milliméterben (az NX alap mértékegysége)."""
+    n = len(pc)
+    with open(path, "w", encoding="ascii", newline="\n") as f:
+        for s in range(0, n, 1_000_000):
+            np.savetxt(f, pc.xyz[s:s + 1_000_000] * 1000.0, fmt="%.3f", delimiter=",")
 
 
 # --------------------------------------------------------------------------- STL
