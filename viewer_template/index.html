@@ -14,6 +14,20 @@
 		        text-shadow:0 0 3px #000; pointer-events:none; }
 		#hint { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; z-index:20;
 		        background:#222; color:#eee; font:16px sans-serif; text-align:center; padding:2em; }
+		#pr_panel { position:absolute; top:10px; right:12px; z-index:15; width:250px; padding:10px 12px;
+		            background:rgba(25,32,38,.88); color:#eee; font:13px sans-serif; border-radius:6px;
+		            box-shadow:0 2px 8px rgba(0,0,0,.5); }
+		#pr_panel b.t { display:block; font-size:14px; margin-bottom:6px; cursor:pointer; user-select:none; }
+		#pr_panel label { display:block; margin-top:8px; }
+		#pr_panel input[type=range] { width:100%; margin:4px 0 0; }
+		#pr_panel .row { display:flex; align-items:center; gap:6px; }
+		#pr_panel input[type=number] { width:70px; background:#111; color:#eee; border:1px solid #555;
+		                               border-radius:3px; padding:2px 4px; }
+		#pr_panel .modes label { display:inline; margin:0 10px 0 0; }
+		#pr_panel .note { color:#aab; font-size:11.5px; margin-top:8px; line-height:1.35; }
+		#pr_panel button { margin-top:8px; background:#3a4a56; color:#eee; border:1px solid #567;
+		                   border-radius:3px; padding:3px 10px; cursor:pointer; }
+		#pr_panel.closed .body { display:none; }
 	</style>
 </head>
 <body>
@@ -40,6 +54,27 @@
 		<div id="potree_render_area"></div>
 		<div id="potree_sidebar_container"></div>
 	</div>
+	<div id="pr_panel">
+		<b class="t" id="pr_toggle" title="Kattints az összecsukáshoz">⚙ Megjelenítés ▾</b>
+		<div class="body">
+			<label>Megjelenített pontok (pontkeret):</label>
+			<div class="row">
+				<input type="range" id="pr_budget" min="0.5" max="30" step="0.1">
+				<input type="number" id="pr_budget_n" min="0.1" max="100" step="0.5"> M
+			</div>
+			<label>Pontméret: <span id="pr_size_v"></span></label>
+			<input type="range" id="pr_size" min="0.1" max="5" step="0.05">
+			<label>Méretezés:</label>
+			<div class="modes">
+				<label><input type="radio" name="pr_mode" value="adaptive"> Adaptív</label>
+				<label><input type="radio" name="pr_mode" value="fixed"> Fix (képpont)</label>
+			</div>
+			<button id="pr_reset">Alaphelyzet</button>
+			<div class="note">Több pont = részletesebb, de lassabb (a videokártyától függ).
+			Adaptív módban a pontok kevés betöltött pontnál nagyobbak, hogy ne legyen lyukas a kép –
+			ilyenkor a pontméretet itt csökkentheted, vagy válts Fix módra.</div>
+		</div>
+	</div>
 	<div id="info">{{TITLE}} · {{POINTS}} pont · Pontfelhő Ritkító</div>
 
 	<script>
@@ -48,7 +83,8 @@
 		window.viewer = new Potree.Viewer(document.getElementById("potree_render_area"));
 		viewer.setEDLEnabled(true);
 		viewer.setFOV(60);
-		viewer.setPointBudget(3_000_000);
+		const DEF = { budget: 3_000_000, size: 1, mode: "adaptive" };
+		viewer.setPointBudget(DEF.budget);
 		viewer.setBackground("gradient");
 		viewer.setDescription("");
 
@@ -57,6 +93,7 @@
 			$("#menu_appearance").next().show();
 			$("#menu_tools").next().show();
 			viewer.toggleSidebar();
+			$("#sldPointBudget").slider("option", "max", 30_000_000);  // alapból csak 10 millióig engedné
 		});
 
 		Potree.loadPointCloud("./pointcloud/metadata.json", "{{TITLE}}", e => {
@@ -67,7 +104,43 @@
 			m.pointSizeType = Potree.PointSizeType.ADAPTIVE;
 			m.activeAttributeName = "{{ATTRIBUTE}}";
 			viewer.fitToScreen();
+			initPanel(pc);
 		});
+
+		function initPanel(pc) {
+			const m = pc.material;
+			const $b = $("#pr_budget"), $bn = $("#pr_budget_n"), $s = $("#pr_size"), $sv = $("#pr_size_v");
+			const showBudget = () => {
+				const mil = Potree.pointBudget / 1e6;
+				$b.val(Math.min(30, Math.max(0.5, mil)));
+				$bn.val(Math.round(mil * 10) / 10);
+			};
+			const showSize = () => { $s.val(m.size); $sv.text(Number(m.size).toFixed(2)); };
+			const showMode = () => $(`input[name=pr_mode][value=${m.pointSizeType === Potree.PointSizeType.FIXED ? "fixed" : "adaptive"}]`).prop("checked", true);
+			$b.on("input", () => viewer.setPointBudget(Math.round($b.val() * 1e6)));
+			$bn.on("change", () => {
+				const v = parseFloat(String($bn.val()).replace(",", "."));
+				if (v > 0) viewer.setPointBudget(Math.round(Math.min(100, v) * 1e6));
+				showBudget();
+			});
+			$s.on("input", () => { m.size = parseFloat($s.val()); showSize(); });
+			$("input[name=pr_mode]").on("change", e => {
+				m.pointSizeType = e.target.value === "fixed" ? Potree.PointSizeType.FIXED : Potree.PointSizeType.ADAPTIVE;
+				if (e.target.value === "fixed" && m.size < 1.5) m.size = 2;   // fix módban 1 képpont túl apró
+				showSize();
+			});
+			$("#pr_reset").on("click", () => {
+				viewer.setPointBudget(DEF.budget);
+				m.size = DEF.size; m.pointSizeType = Potree.PointSizeType.ADAPTIVE;
+				showSize(); showMode();
+			});
+			$("#pr_panel").on("keydown keyup keypress", e => e.stopPropagation());  // gépelés ne mozgassa a kamerát
+			$("#pr_toggle").on("click", () => $("#pr_panel").toggleClass("closed"));
+			viewer.addEventListener("point_budget_changed", showBudget);  // a bal oldali csúszkával szinkronban
+			m.addEventListener?.("point_size_changed", showSize);
+			setInterval(() => { if (document.activeElement !== $s[0]) showSize(); showMode(); }, 1000);
+			showBudget(); showSize(); showMode();
+		}
 	</script>
 </body>
 </html>
