@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -418,63 +419,204 @@ def _write_nx_csv(pc: PointCloud, path: str) -> None:
 
 # --------------------------------------------------------------------------- STL
 
-def export_stl(pc: PointCloud, path: str, target_triangles: int, depth: int = 9,
-               spacing: float = 0.0, to_origin: bool = True, scale: float = 1.0,
-               progress: ProgressCb = None) -> int:
-    """Low poly STL háló a pontfelhőből (Poisson-felületillesztés + egyszerűsítés)."""
-    p = progress or (lambda f, m: None)
+STL_TILE_POINTS = 600_000   # ennyi pont fölött csempékre bontjuk a hálózást (memória, idő)
+STL_MAX_DEPTH = 12
+STL_SEC_PER_MPOINT = 40.0   # tapasztalati: ~ennyi mp / millió munkapont (becsléshez)
 
-    max_pts = 400_000
-    work = pc
-    if len(work) > max_pts:
-        s = spacing if spacing > 0 else estimate_spacing(work.xyz)
-        v = s * np.sqrt(len(work) / max_pts)
-        for _ in range(6):
-            cand = voxel_downsample(work, v)
-            if len(cand) <= max_pts * 1.2:
-                break
-            v *= 1.3
-        work = cand
-    p(0.1, f"Háló készítése {len(work):,} pontból…".replace(",", " "))
 
-    offset = work.xyz.mean(axis=0)
-    pcd = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(work.xyz - offset))
-    sp = estimate_spacing(work.xyz)
-    pcd.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(radius=max(sp * 6, 1e-6), max_nn=30))
-    p(0.25, "Normálvektorok irányítása…")
+def plan_stl(n_points: int, spacing: float, tol: float) -> dict:
+    """A megadott pontosságból (m) levezetett paraméterek és becslés, a hálózás előtt."""
+    voxel = max(spacing, 0.75 * tol)
+    est = int(n_points * min(1.0, (spacing / voxel) ** 2)) if spacing > 0 else n_points
+    tiles = max(1, math.ceil(est / STL_TILE_POINTS))
+    warn = []
+    if tol < spacing:
+        warn.append(f"A kért pontosság ({tol * 1000:.1f} mm) finomabb, mint a pontfelhő pontköze "
+                    f"({spacing * 1000:.1f} mm) – a háló ennél részletesebb nem lehet.")
+    return {"tol": tol, "voxel": voxel, "points": est, "tiles": tiles,
+            "seconds": est / 1e6 * STL_SEC_PER_MPOINT + 5 * tiles, "warnings": warn}
+
+
+def _kd_tiles(xy: np.ndarray, idx: np.ndarray, box, limit: int, out: list):
+    """Medián szerinti felezés XY-ban, amíg egy csempében legfeljebb 'limit' pont marad."""
+    if len(idx) <= limit:
+        out.append(box)
+        return
+    pts = xy[idx]
+    ext = pts.max(axis=0) - pts.min(axis=0)
+    ax = int(np.argmax(ext))
+    k = len(idx) // 2
+    part = np.argpartition(pts[:, ax], k)
+    cut = float(pts[part[k], ax])
+    lo, hi = idx[part[:k]], idx[part[k:]]
+    b_lo, b_hi = list(box), list(box)
+    b_lo[2 * ax + 1] = cut
+    b_hi[2 * ax] = cut
+    _kd_tiles(xy, lo, tuple(b_lo), limit, out)
+    _kd_tiles(xy, hi, tuple(b_hi), limit, out)
+
+
+def _orient_normals(pcd, voxel: float):
+    """Egységes normálirány: a lassú gráfos irányítást ritka mintán végezzük, és onnan visszük át."""
+    from scipy.spatial import cKDTree
+    sub = pcd.voxel_down_sample(voxel * 4)
+    if len(sub.points) < 30:
+        sub = pcd
+    sub.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(radius=voxel * 20, max_nn=30))
     try:
-        pcd.orient_normals_consistent_tangent_plane(15)
+        sub.orient_normals_consistent_tangent_plane(15)
     except RuntimeError:
-        pcd.orient_normals_towards_camera_location(pcd.get_center() + np.array([0, 0, 1e6]))
+        sub.orient_normals_towards_camera_location(sub.get_center() + np.array([0, 0, 1e6]))
+    pts = np.asarray(pcd.points)
+    _, j = cKDTree(np.asarray(sub.points)).query(pts, workers=-1)
+    n = np.asarray(pcd.normals).copy()
+    flip = (n * np.asarray(sub.normals)[j]).sum(axis=1) < 0
+    n[flip] *= -1
+    pcd.normals = o3d.utility.Vector3dVector(n)
 
-    p(0.45, f"Poisson-felület (részletesség {depth})…")
-    mesh, dens = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(pcd, depth=depth, linear_fit=True)
-    dens = np.asarray(dens)
-    mesh.remove_vertices_by_mask(dens < np.quantile(dens, 0.04))
-    bbox = pcd.get_axis_aligned_bounding_box()
-    bbox = bbox.scale(1.02, bbox.get_center())
-    mesh = mesh.crop(bbox)
 
-    p(0.75, f"Egyszerűsítés {target_triangles:,} háromszögre…".replace(",", " "))
-    if len(mesh.triangles) > target_triangles:
-        mesh = mesh.simplify_quadric_decimation(int(target_triangles))
+def _simplify_to_tolerance(mesh, check: np.ndarray, tol: float):
+    """Lépcsőzetes egyszerűsítés (Fast Quadric Mesh Simplification), amíg a pontok 95%-a a tűrésen
+    belül marad; a nyitott széleket (csempehatár) megtartja. Visszaad: (háló, távolságok)."""
+    import pyfqmr
+
+    def simplify(m, target):
+        s = pyfqmr.Simplify()
+        s.setMesh(np.asarray(m.vertices), np.asarray(m.triangles))
+        s.simplify_mesh(target_count=int(target), aggressiveness=7, preserve_border=True, verbose=False)
+        v, f, _ = s.getMesh()
+        return o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(v), o3d.utility.Vector3iVector(f))
+
+    best, best_d = mesh, _point_mesh_dist(mesh, check)
+    if np.quantile(best_d, 0.95) > tol:
+        return best, best_d          # már a felületillesztés sem éri el – nincs mit egyszerűsíteni
+    n = len(mesh.triangles)
+    fail = None
+    while n > 50:
+        target = max(20, n // 4)
+        cand = simplify(best, target)
+        if len(cand.triangles) >= n * 0.9:
+            break                    # tovább nem csökkenthető (pl. megtartott szélek)
+        d = _point_mesh_dist(cand, check)
+        if np.quantile(d, 0.95) <= tol:
+            best, best_d, n = cand, d, len(cand.triangles)
+        else:
+            fail = target
+            break
+    if fail is not None:             # finomítás a legutolsó jó és az első rossz lépés között
+        lo, hi = fail, len(best.triangles)
+        for _ in range(3):
+            mid = int(np.sqrt(lo * hi))
+            if mid <= lo or mid >= hi:
+                break
+            cand = simplify(best, mid)
+            d = _point_mesh_dist(cand, check)
+            if np.quantile(d, 0.95) <= tol:
+                best, best_d, hi = cand, d, len(cand.triangles)
+            else:
+                lo = mid
+    return best, best_d
+
+
+def _point_mesh_dist(mesh, pts: np.ndarray) -> np.ndarray:
+    scene = o3d.t.geometry.RaycastingScene()
+    scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
+    return scene.compute_distance(o3d.core.Tensor(pts.astype(np.float32))).numpy()
+
+
+def export_stl(pc: PointCloud, path: str, tol: float, spacing: float = 0.0,
+               to_origin: bool = True, scale: float = 1.0, progress: ProgressCb = None) -> dict:
+    """STL háló a megadott pontossággal (tol, méterben).
+
+    A mintavétel, a Poisson-mélység és az egyszerűsítés mértéke a pontosságból adódik; nagy
+    felhőt csempénként hálóz. A végén a pontok hálótól mért távolságát ellenőrzi (95%-os érték)."""
+    import time
+    p = progress or (lambda f, m: None)
+    t0 = time.time()
+    if spacing <= 0:
+        spacing = estimate_spacing(pc.xyz)
+    plan = plan_stl(len(pc), spacing, tol)
+    voxel = plan["voxel"]
+    p(0.01, f"Mintavétel {voxel * 1000:.1f} mm-es rácsra…")
+    work = voxel_downsample(pc, voxel) if voxel > spacing * 1.05 else pc
+    offset = np.floor(work.xyz.mean(axis=0))
+    xyz = work.xyz - offset
+    del work
+
+    lo, hi = xyz.min(axis=0), xyz.max(axis=0)
+    tiles: list = []
+    _kd_tiles(xyz[:, :2], np.arange(len(xyz)), (-np.inf, np.inf, -np.inf, np.inf), STL_TILE_POINTS, tiles)
+    margin = max(12 * voxel, 3 * tol)
+    verts_all, tris_all, dist_samples = [], [], []
+    nv = 0
+    fallback = 0
+    rng = np.random.default_rng(1)
+    for ti, (x0, x1, y0, y1) in enumerate(tiles):
+        base = ti / len(tiles)
+        step = 1 / len(tiles)
+        tp = lambda f, m: p(0.03 + 0.92 * (base + step * f), f"Csempe {ti + 1}/{len(tiles)}: {m}")
+        x, y = xyz[:, 0], xyz[:, 1]
+        sel = (x >= x0 - margin) & (x < x1 + margin) & (y >= y0 - margin) & (y < y1 + margin)
+        pts = xyz[sel]
+        core_m = (pts[:, 0] >= x0) & (pts[:, 0] < x1) & (pts[:, 1] >= y0) & (pts[:, 1] < y1)
+        if core_m.sum() < 50:
+            continue
+        tp(0.0, f"normálvektorok ({len(pts):,} pont)".replace(",", " "))
+        pcd = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(pts))
+        pcd.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(radius=voxel * 5, max_nn=30))
+        _orient_normals(pcd, voxel)
+        ext = float((pts.max(axis=0) - pts.min(axis=0)).max())
+        depth = int(np.clip(math.ceil(math.log2(max(ext * 1.1 / voxel, 2))), 6, STL_MAX_DEPTH))
+        tp(0.35, f"felületillesztés (mélység {depth})")
+        mesh, dens = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(pcd, depth=depth, linear_fit=True)
+        dens = np.asarray(dens)
+        mesh.remove_vertices_by_mask(dens < np.quantile(dens, 0.04))
+        # csak a csempe saját területére eső háromszögek maradnak (a szomszéd csempe hálózza a többit)
+        v = np.asarray(mesh.vertices)
+        t = np.asarray(mesh.triangles)
+        c = v[t].mean(axis=1)
+        zlo, zhi = pts[:, 2].min() - margin, pts[:, 2].max() + margin
+        keep = (c[:, 0] >= x0) & (c[:, 0] < x1) & (c[:, 1] >= y0) & (c[:, 1] < y1) & \
+               (c[:, 2] >= zlo) & (c[:, 2] <= zhi)
+        mesh.triangles = o3d.utility.Vector3iVector(t[keep])
+        mesh.remove_unreferenced_vertices()
+        if len(mesh.triangles) == 0:
+            continue
+        check = pts[core_m]
+        if len(check) > 200_000:
+            check = check[rng.choice(len(check), 200_000, replace=False)]
+        tp(0.75, "egyszerűsítés a pontosság megtartásával")
+        best, best_d = _simplify_to_tolerance(mesh, check, tol)
+        if np.quantile(best_d, 0.95) > tol:
+            fallback += 1
+        dist_samples.append(best_d[rng.choice(len(best_d), min(len(best_d), 20_000), replace=False)])
+        verts_all.append(np.asarray(best.vertices))
+        tris_all.append(np.asarray(best.triangles) + nv)
+        nv += len(best.vertices)
+
+    if not tris_all:
+        raise RuntimeError("Nem sikerült felületet illeszteni a pontfelhőre.")
+    p(0.96, "Csempék összefűzése…")
+    mesh = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(np.vstack(verts_all)),
+                                     o3d.utility.Vector3iVector(np.vstack(tris_all)))
+    mesh.remove_duplicated_vertices()
     mesh.remove_degenerate_triangles()
     mesh.remove_duplicated_triangles()
-    mesh.remove_duplicated_vertices()
     mesh.remove_unreferenced_vertices()
-
     verts = np.asarray(mesh.vertices)
-    if not to_origin:
-        verts = verts + offset
-    else:
-        verts = verts - verts.min(axis=0)  # a modell a (0,0,0) sarokra kerül
+    verts = verts - verts.min(axis=0) if to_origin else verts + offset
     mesh.vertices = o3d.utility.Vector3dVector(verts * scale)
     mesh.compute_triangle_normals()
-    p(0.9, "STL írása…")
+    p(0.98, "STL írása…")
     if not o3d.io.write_triangle_mesh(path, mesh, write_ascii=False):
         raise RuntimeError("Az STL fájl írása nem sikerült.")
-    p(1.0, f"STL mentve: {len(mesh.triangles):,} háromszög".replace(",", " "))
-    return len(mesh.triangles)
+    d = np.concatenate(dist_samples)
+    res = {"triangles": len(mesh.triangles), "tiles": len(tiles), "voxel": voxel,
+           "p50": float(np.median(d)), "p95": float(np.quantile(d, 0.95)), "within": float((d <= tol).mean()),
+           "fallback_tiles": fallback, "seconds": time.time() - t0, "warnings": plan["warnings"]}
+    p(1.0, f"STL mentve: {res['triangles']:,} háromszög, 95%-os eltérés {res['p95'] * 1000:.1f} mm"
+        .replace(",", " "))
+    return res
 
 
 # --------------------------------------------------------------------------- Potree webes nézet

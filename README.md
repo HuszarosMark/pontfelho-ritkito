@@ -1,70 +1,70 @@
-﻿# PontfelhÅ‘ RitkÃ­tÃ³
+# Pontfelhő Ritkító
 
-EgyszerÅ± Windows-program pontfelhÅ‘k (elsÅ‘sorban **Leica LGSX**) ritkÃ­tÃ¡sÃ¡ra Ã©s **low poly STL** exportjÃ¡ra.
+Egyszerű Windows-program pontfelhők (elsősorban **Leica LGSX**) ritkítására és **low poly STL** exportjára.
 
-![FelÃ¼let](assets/screenshot.png)
+![Felület](assets/screenshot.png)
 
 ## Mit tud
 
-1. **Beolvas**: LGSX, LGS, E57, LAS/LAZ, PTS, PTX, PLY, RCS, XYZ/TXT/CSV, PCD â€¦
-2. **Felismeri a jelenlegi sÅ±rÅ±sÃ©get**: Ã¡tlagos pontkÃ¶z (mm) Ã©s pont/mÂ².
-3. **CsÃºszkÃ¡n** (vagy mm-ben) beÃ¡llÃ­tod a ritkÃ­tÃ³ rÃ¡cs mÃ©retÃ©t. LÃ¡tod, hÃ¡ny pont marad, Ã©s mennyi lett a tÃ©nylegesen mÃ©rt Ãºj pontkÃ¶z.
-4. **Menti** a ritkÃ­tott felhÅ‘t: **E57**, LAS 1.4, LAZ, PTS, PLY, XYZ, **CSV (NX pontok, mm)** formÃ¡tumba, vagy **Potree webes nÃ©zetkÃ©nt** (bÃ¶ngÃ©szÅ‘ben nÃ©zhetÅ‘ mappa). A szÃ­nt Ã©s az intenzitÃ¡st megtartja, a koordinÃ¡tÃ¡k pontosak maradnak (geodÃ©ziai koordinÃ¡tÃ¡knÃ¡l is).
-5. **Low poly STL**: Poisson-felÃ¼letet illeszt, majd a megadott hÃ¡romszÃ¶gszÃ¡mra (1 000 â€“ 1 000 000) egyszerÅ±sÃ­t. KÃ©rÃ©sre origÃ³ba tolja a modellt, Ã©s mÃ©terrÅ‘l mm-re skÃ¡lÃ¡zza.
+1. **Beolvas**: LGSX, LGS, E57, LAS/LAZ, PTS, PTX, PLY, RCS, XYZ/TXT/CSV, PCD …
+2. **Felismeri a jelenlegi sűrűséget**: átlagos pontköz (mm) és pont/m².
+3. **Csúszkán** (vagy mm-ben) beállítod a ritkító rács méretét. Látod, hány pont marad, és mennyi lett a ténylegesen mért új pontköz.
+4. **Menti** a ritkított felhőt: **E57**, LAS 1.4, LAZ, PTS, PLY, XYZ, **CSV (NX pontok, mm)** formátumba, vagy **Potree webes nézetként** (böngészőben nézhető mappa). A színt és az intenzitást megtartja, a koordináták pontosak maradnak (geodéziai koordinátáknál is).
+5. **STL háló megadott pontossággal**: csak a megengedett eltérést kell megadni mm-ben. A program ebből és a mért pontsűrűségből állítja be a mintavételt, a felület részletességét és a háromszögszámot. Nagy felhőt csempékre bontva hálóz, a végén megméri, hogy a pontok 95%-a a tűrésen belül van-e, és az eredményt kiírja. Kérésre origóba tolja a modellt, és méterről mm-re skálázza.
 
-## Fontos: LGSX mentÃ©s
+## Fontos: LGSX mentés
 
-LGSX fÃ¡jlt **csak a Leica sajÃ¡t, licences LGSx SDK-ja tud Ã­rni**. Ezt a Leica csak partnereinek adja ki (Geosystems Partners Network), fejlesztÅ‘i Ã©s terjesztÃ©si licenckulccsal.
-EzÃ©rt a program LGSX-be nem ment. Helyette:
+LGSX fájlt **csak a Leica saját, licences LGSx SDK-ja tud írni**. Ezt a Leica csak partnereinek adja ki (Geosystems Partners Network), fejlesztői és terjesztési licenckulccsal.
+Ezért a program LGSX-be nem ment. Helyette:
 
-> Mentsd **E57**-be â†’ a Cyclone REGISTER 360-ban importÃ¡ld â†’ onnan publikÃ¡ld **LGSX**-kÃ©nt.
+> Mentsd **E57**-be → a Cyclone REGISTER 360-ban importáld → onnan publikáld **LGSX**-ként.
 
-Az LGSX beolvasÃ¡sa a fÃ¼ggetlen, MIT licencÅ± [PclIO](https://github.com/IOExtend/PclIO) kÃ¶nyvtÃ¡r javÃ­tott, beÃ©pÃ­tett pÃ©ldÃ¡nyÃ¡val tÃ¶rtÃ©nik (`third_party/PclIO`, lÃ¡sd [PATCHES.md](third_party/PclIO/PATCHES.md)). Ez **kÃ­sÃ©rleti** olvasÃ³ (a 22-es verziÃ³jÃº pontblokkokat ismeri). Ha egy fÃ¡jlt nem tud beolvasni, a program kiÃ­rja a hibÃ¡t; ilyenkor exportÃ¡ld a felhÅ‘t E57-be a Cyclone-bÃ³l.
+Az LGSX beolvasása a független, MIT licencű [PclIO](https://github.com/IOExtend/PclIO) könyvtár javított, beépített példányával történik (`third_party/PclIO`, lásd [PATCHES.md](third_party/PclIO/PATCHES.md)). Ez **kísérleti** olvasó (a 22-es verziójú pontblokkokat ismeri). Ha egy fájlt nem tud beolvasni, a program kiírja a hibát; ilyenkor exportáld a felhőt E57-be a Cyclone-ból.
 
-## Melyik kimenet mire valÃ³
+## Melyik kimenet mire való
 
-| CÃ©l | Kimenet | TeendÅ‘ |
+| Cél | Kimenet | Teendő |
 | --- | --- | --- |
-| **Leica TruView** | E57 â†’ LGSX | A TruView csak LGS/LGSX-et nyit meg, ezt csak a Leica Cyclone tudja Ã­rni. A ritkÃ­tott **E57**-et importÃ¡ld a Cyclone REGISTER 360 PLUS-ba, Ã©s publikÃ¡ld LGSX-kÃ©nt. (Az eredeti LGSX-et a TruView kÃ¶zvetlenÃ¼l is megnyitja.) |
-| **Siemens NX â€“ felÃ¼let** | **STL** | File â€º Import â€º STL. Az NX facet/convergent testkÃ©nt hozza be. Mm-es part esetÃ©n kapcsold be a m â†’ mm Ã¡tvÃ¡ltÃ¡st. |
-| **Siemens NX â€“ pontok** | **CSV** (mm) | File â€º Import â€º Points from File. Minden pont kÃ¼lÃ¶n objektum lesz, ezÃ©rt legfeljebb kb. 100 000 pontot hasznÃ¡lj. Ha az STL-lel egyÃ¼tt hasznÃ¡lod, az STL-nÃ©l kapcsold ki az origÃ³ba tolÃ¡st. |
-| **NÃ©zegetÃ©s TruView helyett** | **Potree webes nÃ©zet** | Egy mappa, amit a benne lÃ©vÅ‘ `Megnyitas.bat` indÃ­t: bÃ¶ngÃ©szÅ‘ben forgathatÃ³, mÃ©rhetÅ‘ (tÃ¡volsÃ¡g, terÃ¼let, magassÃ¡g, metszet). Csak a sajÃ¡t gÃ©pen fut (127.0.0.1), semmit nem tÃ¶lt fel az internetre. A mappa egyben mÃ¡solhatÃ³, vagy feltehetÅ‘ a cÃ©g belsÅ‘ webszerverÃ©re. |
-| EgyÃ©b (ReCap, CloudCompare, Cyclone 3DR â€¦) | E57 / LAS / LAZ / PTS | KÃ¶zvetlenÃ¼l megnyithatÃ³. |
+| **Leica TruView** | E57 → LGSX | A TruView csak LGS/LGSX-et nyit meg, ezt csak a Leica Cyclone tudja írni. A ritkított **E57**-et importáld a Cyclone REGISTER 360 PLUS-ba, és publikáld LGSX-ként. (Az eredeti LGSX-et a TruView közvetlenül is megnyitja.) |
+| **Siemens NX – felület** | **STL** | File › Import › STL. Az NX facet/convergent testként hozza be. Mm-es part esetén kapcsold be a m → mm átváltást. |
+| **Siemens NX – pontok** | **CSV** (mm) | File › Import › Points from File. Minden pont külön objektum lesz, ezért legfeljebb kb. 100 000 pontot használj. Ha az STL-lel együtt használod, az STL-nél kapcsold ki az origóba tolást. |
+| **Nézegetés TruView helyett** | **Potree webes nézet** | Egy mappa, amit a benne lévő `Megnyitas.bat` indít: böngészőben forgatható, mérhető (távolság, terület, magasság, metszet). Csak a saját gépen fut (127.0.0.1), semmit nem tölt fel az internetre. A mappa egyben másolható, vagy feltehető a cég belső webszerverére. |
+| Egyéb (ReCap, CloudCompare, Cyclone 3DR …) | E57 / LAS / LAZ / PTS | Közvetlenül megnyitható. |
 
-## TelepÃ­tÃ©s
+## Telepítés
 
-A [Releases](../../releases) oldalrÃ³l tÃ¶ltsd le a `PontfelhoRitkito-Setup-x.y.z.exe` fÃ¡jlt, Ã©s futtasd. Rendszergazdai jog nem kell.
+A [Releases](../../releases) oldalról töltsd le a `PontfelhoRitkito-Setup-x.y.z.exe` fájlt, és futtasd. Rendszergazdai jog nem kell.
 
-## HasznÃ¡lat
+## Használat
 
-1. **TallÃ³zÃ¡sâ€¦** â†’ vÃ¡laszd ki a fÃ¡jlt. Nagyon nagy (150 milliÃ³ pont feletti) felhÅ‘nÃ©l a program elÅ‘ritkÃ­tÃ¡st javasol (minden N-edik pontot olvassa be), hogy elfÃ©rjen a memÃ³riÃ¡ban.
-2. **BeolvasÃ¡s Ã©s sÅ±rÅ±sÃ©g mÃ©rÃ©se**.
-3. ÃllÃ­tsd a **RÃ¡csmÃ©ret** csÃºszkÃ¡t. ElengedÃ©skor kiszÃ¡molja, hÃ¡ny pont marad, Ã©s megmÃ©ri az Ãºj Ã¡tlagos pontkÃ¶zt.
-   - **RitkÃ­tott felhÅ‘ megnÃ©zÃ©se**: mentÃ©s nÃ©lkÃ¼l megnyitja a ritkÃ­tott felhÅ‘t a bÃ¶ngÃ©szÅ‘ben (Potree), forgathatÃ³ Ã©s mÃ©rhetÅ‘. A **Mentett nÃ©zet megnyitÃ¡saâ€¦** gombbal egy korÃ¡bban mentett Potree nÃ©zet mappÃ¡t lehet megnyitni. A programbÃ³l nyitott nÃ©zetek a program bezÃ¡rÃ¡sakor bezÃ¡rulnak, az ideiglenes elÅ‘nÃ©zet tÃ¶rlÅ‘dik.
-4. VÃ¡lassz formÃ¡tumot Ã©s kimeneti fÃ¡jlt â†’ **MentÃ©s**.
-5. (OpcionÃ¡lis) STL: hÃ¡romszÃ¶gszÃ¡m, rÃ©szletessÃ©g (6â€“11) â†’ **STL mentÃ©se**.
+1. **Tallózás…** → válaszd ki a fájlt. Nagyon nagy (150 millió pont feletti) felhőnél a program előritkítást javasol (minden N-edik pontot olvassa be), hogy elférjen a memóriában.
+2. **Beolvasás és sűrűség mérése**.
+3. Állítsd a **Rácsméret** csúszkát. Elengedéskor kiszámolja, hány pont marad, és megméri az új átlagos pontközt.
+   - **Ritkított felhő megnézése**: mentés nélkül megnyitja a ritkított felhőt a böngészőben (Potree), forgatható és mérhető. A **Mentett nézet megnyitása…** gombbal egy korábban mentett Potree nézet mappát lehet megnyitni. A programból nyitott nézetek a program bezárásakor bezárulnak, az ideiglenes előnézet törlődik.
+4. Válassz formátumot és kimeneti fájlt → **Mentés**.
+5. (Opcionális) **STL háló** fül: add meg a pontosságot mm-ben. A program kiírja a várható időt, aztán **STL mentése**. A végén megmutatja a háromszögszámot és a mért eltérést.
 
-MemÃ³riaigÃ©ny: nagyjÃ¡bÃ³l 50 bÃ¡jt pontonkÃ©nt (100 milliÃ³ pont â‰ˆ 5 GB RAM).
+Memóriaigény: nagyjából 50 bájt pontonként (100 millió pont ≈ 5 GB RAM).
 
-## FejlesztÃ©s / build
+## Fejlesztés / build
 
-KÃ¶vetelmÃ©nyek: Python 3.12, .NET 8 SDK, Inno Setup 6.
+Követelmények: Python 3.12, .NET 8 SDK, Inno Setup 6.
 
 ```powershell
 .\build.ps1
 ```
 
-EredmÃ©ny: `dist\PontfelhoRitkito-Setup-1.2.1.exe`.
+Eredmény: `dist\PontfelhoRitkito-Setup-1.3.0.exe`.
 
-FelÃ©pÃ­tÃ©s:
+Felépítés:
 
-- `pontfelho_ritkito/core.py`: beolvasÃ¡s, sÅ±rÅ±sÃ©gbecslÃ©s, voxeles ritkÃ­tÃ¡s (pontonkÃ©nt az eredeti pont marad, nincs Ã¡tlagolÃ¡s), export, STL.
-- `pontfelho_ritkito/gui.py`: PySide6 felÃ¼let.
-- `lgsx_reader/`: .NET 8 segÃ©dprogram (PclIO). Az LGSX blokkokat csoportonkÃ©nt, pÃ¡rhuzamosan dekÃ³dolja, kb. 4 GB memÃ³riÃ¡val. Az LGSX-et egy egyszerÅ± binÃ¡ris kÃ¶ztes fÃ¡jlba bontja ki.
-- `viewer_template/index.html`: a Potree nÃ©zet oldala.
-- `viewer_server/`: kis .NET helyi webszerver (PontfelhoNezo.exe) a Potree nÃ©zethez, Range-kÃ©rÃ©s tÃ¡mogatÃ¡ssal.
-- `installer/PontfelhoRitkito.iss`: Inno Setup telepÃ­tÅ‘.
+- `pontfelho_ritkito/core.py`: beolvasás, sűrűségbecslés, voxeles ritkítás (pontonként az eredeti pont marad, nincs átlagolás), export, STL.
+- `pontfelho_ritkito/gui.py`: PySide6 felület.
+- `lgsx_reader/`: .NET 8 segédprogram (PclIO). Az LGSX blokkokat csoportonként, párhuzamosan dekódolja, kb. 4 GB memóriával. Az LGSX-et egy egyszerű bináris köztes fájlba bontja ki.
+- `viewer_template/index.html`: a Potree nézet oldala.
+- `viewer_server/`: kis .NET helyi webszerver (PontfelhoNezo.exe) a Potree nézethez, Range-kérés támogatással.
+- `installer/PontfelhoRitkito.iss`: Inno Setup telepítő.
 
-Ã–nteszt (felÃ¼let nÃ©lkÃ¼l): `PontfelhoRitkito.exe --selftest <bemenet> <kimeneti mappa>` â†’ `selftest.log`.
+Önteszt (felület nélkül): `PontfelhoRitkito.exe --selftest <bemenet> <kimeneti mappa>` → `selftest.log`.
 
-Harmadik fÃ©ltÅ‘l szÃ¡rmazÃ³ Ã¶sszetevÅ‘k: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Harmadik féltől származó összetevők: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

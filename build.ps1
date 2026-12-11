@@ -29,7 +29,7 @@ Copy-Item build\viewer_server\PontfelhoNezo.exe build\potree\ -Force
 Copy-Item viewer_template\index.html build\potree\index.html -Force
 
 .\.venv\Scripts\pyinstaller --noconfirm --clean --windowed --name PontfelhoRitkito --icon assets\icon.ico `
-  --add-binary "build\lgsx_reader\LgsxReader.exe;lgsx_reader" --add-data "build\potree;potree" `
+  --add-binary "build\lgsx_reader\LgsxReader.exe;lgsx_reader" --add-data "build\potree;potree" --add-data "assets\icon.png;assets" --collect-all pyfqmr `
   --collect-binaries open3d --collect-data open3d --collect-all pye57 --collect-all lazrs --collect-submodules laspy `
   --hidden-import pontfelho_ritkito.gui `
   --exclude-module torch --exclude-module tensorflow --exclude-module matplotlib --exclude-module tkinter --exclude-module IPython `

@@ -3,16 +3,18 @@ from __future__ import annotations
 
 import math
 import os
+import sys
 import threading
 import traceback
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout,
-    QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
-    QProgressBar, QPushButton, QSlider, QSpinBox, QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
+    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
+    QPushButton, QScrollArea, QSlider, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
 )
+from PySide6.QtGui import QFont, QIcon, QPixmap
 
 from . import core
 from . import __version__
@@ -74,7 +76,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(f"Pontfelhő Ritkító {__version__}")
-        self.resize(900, 820)
+        self.resize(1180, 800)
         self.cloud: core.PointCloud | None = None
         self.info: core.CloudInfo | None = None
         self.spacing = 0.0
@@ -88,59 +90,156 @@ class MainWindow(QMainWindow):
         self._preview_seq = 0
         cleanup_old_previews()
 
-        w = QWidget()
-        root = QVBoxLayout(w)
-        self.setCentralWidget(w)
+        self._build_ui()
 
-        # --- bemenet
-        g_in = QGroupBox("1. Bemeneti pontfelhő")
-        l_in = QGridLayout(g_in)
+    # ------------------------------------------------------------------ felület
+    def _card(self, parent_layout, step: str, title: str, subtitle: str = "") -> QVBoxLayout:
+        card = QFrame()
+        card.setObjectName("card")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(18, 16, 18, 16)
+        lay.setSpacing(10)
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        if step:
+            badge = QLabel(step)
+            badge.setObjectName("badge")
+            badge.setAlignment(Qt.AlignCenter)
+            head.addWidget(badge)
+        t = QLabel(title)
+        t.setObjectName("cardTitle")
+        head.addWidget(t)
+        if subtitle:
+            st = QLabel(subtitle)
+            st.setObjectName("muted")
+            head.addWidget(st)
+        head.addStretch(1)
+        lay.addLayout(head)
+        parent_layout.addWidget(card)
+        return lay
+
+    def _tile(self, grid, row, col, caption: str) -> QLabel:
+        f = QFrame()
+        f.setObjectName("tile")
+        l = QVBoxLayout(f)
+        l.setContentsMargins(12, 10, 12, 10)
+        l.setSpacing(2)
+        c = QLabel(caption)
+        c.setObjectName("tileCaption")
+        v = QLabel("–")
+        v.setObjectName("tileValue")
+        v.setWordWrap(True)
+        l.addWidget(c)
+        l.addWidget(v)
+        grid.addWidget(f, row, col)
+        return v
+
+    @staticmethod
+    def _muted(text: str) -> QLabel:
+        l = QLabel(text)
+        l.setObjectName("muted")
+        l.setWordWrap(True)
+        return l
+
+    def _build_ui(self):
+        central = QWidget()
+        self.setCentralWidget(central)
+        outer = QVBoxLayout(central)
+        outer.setContentsMargins(20, 16, 20, 16)
+        outer.setSpacing(14)
+
+        # fejléc
+        hdr = QHBoxLayout()
+        logo = QLabel()
+        ico = Path(__file__).resolve().parent.parent / "assets" / "icon.png"
+        if hasattr(sys, "_MEIPASS"):
+            ico = Path(sys._MEIPASS) / "assets" / "icon.png"
+        if ico.exists():
+            self.setWindowIcon(QIcon(str(ico)))
+            logo.setPixmap(QPixmap(str(ico)).scaled(38, 38, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        hdr.addWidget(logo)
+        tbox = QVBoxLayout()
+        tbox.setSpacing(0)
+        t = QLabel("Pontfelhő Ritkító")
+        t.setObjectName("appTitle")
+        sub = QLabel("Pontfelhő ritkítás, böngészős nézet és STL háló – LGSX, E57, LAS/LAZ, PTS, PLY")
+        sub.setObjectName("muted")
+        tbox.addWidget(t)
+        tbox.addWidget(sub)
+        hdr.addLayout(tbox)
+        hdr.addStretch(1)
+        ver = QLabel(f"v{__version__}")
+        ver.setObjectName("pill")
+        hdr.addWidget(ver, 0, Qt.AlignTop)
+        outer.addLayout(hdr)
+
+        body = QHBoxLayout()
+        body.setSpacing(16)
+        outer.addLayout(body, 1)
+
+        # ---------------- bal oszlop: munkafolyamat
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        left_w = QWidget()
+        left_w.setObjectName("leftCol")
+        left = QVBoxLayout(left_w)
+        left.setContentsMargins(0, 0, 6, 0)
+        left.setSpacing(14)
+        scroll.setWidget(left_w)
+        body.addWidget(scroll, 3)
+
+        # 1. forrás
+        c1 = self._card(left, "1", "Forrás")
+        r = QHBoxLayout()
         self.in_path = QLineEdit()
-        self.in_path.setPlaceholderText("LGSX, E57, LAS/LAZ, PTS, PLY …")
+        self.in_path.setPlaceholderText("Válassz pontfelhőt: LGSX, E57, LAS/LAZ, PTS, PLY, XYZ …")
         b_in = QPushButton("Tallózás…")
         b_in.clicked.connect(self.pick_input)
+        r.addWidget(self.in_path, 1)
+        r.addWidget(b_in)
+        c1.addLayout(r)
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Előritkítás beolvasáskor:"))
         self.pre_step = QSpinBox()
         self.pre_step.setRange(1, 1000)
+        self.pre_step.setPrefix("minden ")
+        self.pre_step.setSuffix(". pont")
         self.pre_step.setToolTip("Nagyon nagy fájlnál csak minden N-edik pontot olvassa be (memória kímélése).")
+        r.addWidget(self.pre_step)
+        r.addStretch(1)
         self.b_load = QPushButton("Beolvasás és sűrűség mérése")
+        self.b_load.setObjectName("primary")
         self.b_load.clicked.connect(self.load)
-        l_in.addWidget(self.in_path, 0, 0, 1, 3)
-        l_in.addWidget(b_in, 0, 3)
-        l_in.addWidget(QLabel("Előritkítás beolvasáskor (minden N-edik pont):"), 1, 0, 1, 2)
-        l_in.addWidget(self.pre_step, 1, 2)
-        l_in.addWidget(self.b_load, 1, 3)
-        self.lbl_info = QLabel("Még nincs beolvasott fájl.")
+        r.addWidget(self.b_load)
+        c1.addLayout(r)
+        self.lbl_info = self._muted("Még nincs beolvasott fájl.")
         self.lbl_info.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.lbl_info.setWordWrap(True)
-        l_in.addWidget(self.lbl_info, 2, 0, 1, 4)
-        root.addWidget(g_in)
+        c1.addWidget(self.lbl_info)
 
-        # --- sűrűség
-        g_d = QGroupBox("2. Új pontsűrűség")
-        l_d = QGridLayout(g_d)
+        # 2. sűrűség + megtekintés
+        c2 = self._card(left, "2", "Új pontsűrűség")
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Rácsméret"))
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setRange(0, SLIDER_MAX)
         self.slider.setEnabled(False)
         self.slider.valueChanged.connect(self.slider_moved)
         self.slider.sliderReleased.connect(self.preview)
+        r.addWidget(self.slider, 1)
         self.spin_mm = QDoubleSpinBox()
         self.spin_mm.setDecimals(2)
         self.spin_mm.setRange(0.01, 100000)
         self.spin_mm.setSuffix(" mm")
+        self.spin_mm.setMinimumWidth(110)
         self.spin_mm.setEnabled(False)
         self.spin_mm.editingFinished.connect(self.spin_changed)
-        self.lbl_target = QLabel("–")
-        self.lbl_target.setWordWrap(True)
-        l_d.addWidget(QLabel("Rácsméret:"), 0, 0)
-        l_d.addWidget(self.slider, 0, 1)
-        l_d.addWidget(self.spin_mm, 0, 2)
-        l_d.addWidget(self.lbl_target, 1, 0, 1, 3)
-        root.addWidget(g_d)
-
-        # --- megtekintés
-        g_v = QGroupBox("Megtekintés böngészőben (Potree)")
-        l_v = QHBoxLayout(g_v)
-        self.b_view = QPushButton("Ritkított felhő megnézése")
+        r.addWidget(self.spin_mm)
+        c2.addLayout(r)
+        self.lbl_target = self._muted("Beolvasás után állítható.")
+        c2.addWidget(self.lbl_target)
+        r = QHBoxLayout()
+        self.b_view = QPushButton("Megnézés böngészőben")
         self.b_view.setToolTip("A beállított rácsmérettel ritkított felhőt megnyitja a böngészőben "
                                "(forgatás, nagyítás, mérés). Nem kell előtte menteni.")
         self.b_view.setEnabled(False)
@@ -148,91 +247,133 @@ class MainWindow(QMainWindow):
         b_open_view = QPushButton("Mentett nézet megnyitása…")
         b_open_view.setToolTip("Egy korábban „Potree webes nézet” formátumban mentett mappa megnyitása.")
         b_open_view.clicked.connect(self.open_saved_view)
-        lbl_v = QLabel("Csak ezen a gépen fut, semmit nem tölt fel. A program bezárásakor a nézet is bezárul.")
-        lbl_v.setStyleSheet("color:#555")
-        lbl_v.setWordWrap(True)
-        l_v.addWidget(self.b_view)
-        l_v.addWidget(b_open_view)
-        l_v.addWidget(lbl_v, 1)
-        root.addWidget(g_v)
+        r.addWidget(self.b_view)
+        r.addWidget(b_open_view)
+        r.addStretch(1)
+        c2.addLayout(r)
+        c2.addWidget(self._muted("A nézet csak ezen a gépen fut, semmit nem tölt fel. "
+                                 "A program bezárásakor bezárul."))
 
-        # --- pontfelhő mentés
-        g_out = QGroupBox("3. Ritkított pontfelhő mentése")
-        l_out = QGridLayout(g_out)
+        # 3. exportálás
+        c3 = self._card(left, "3", "Exportálás")
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        c3.addWidget(self.tabs)
+
+        # -- pontfelhő fül
+        tp = QWidget()
+        lp = QVBoxLayout(tp)
+        lp.setContentsMargins(0, 10, 0, 0)
+        lp.setSpacing(10)
+        form = QGridLayout()
+        form.setHorizontalSpacing(10)
+        form.setVerticalSpacing(10)
         self.out_fmt = QComboBox()
         self.out_fmt.addItems(core.OUTPUT_FORMATS.keys())
         self.out_fmt.currentIndexChanged.connect(self.fmt_changed)
         self.out_path = QLineEdit()
         b_out = QPushButton("Tallózás…")
         b_out.clicked.connect(self.pick_output)
-        self.b_save = QPushButton("Mentés")
+        form.addWidget(QLabel("Formátum"), 0, 0)
+        form.addWidget(self.out_fmt, 0, 1, 1, 2)
+        form.addWidget(QLabel("Kimenet"), 1, 0)
+        form.addWidget(self.out_path, 1, 1)
+        form.addWidget(b_out, 1, 2)
+        form.setColumnStretch(1, 1)
+        lp.addLayout(form)
+        r = QHBoxLayout()
+        r.addStretch(1)
+        self.b_save = QPushButton("Ritkított felhő mentése")
+        self.b_save.setObjectName("primary")
         self.b_save.setEnabled(False)
         self.b_save.clicked.connect(self.save_cloud)
-        note = QLabel("ℹ <b>TruView</b>: csak LGS/LGSX-et nyit meg, ezt pedig csak a Leica Cyclone tud írni. Mentsd "
-                      "<b>E57</b>-be, a Cyclone REGISTER 360 PLUS-ban importáld, és onnan publikáld LGSX-ként. "
-                      "Licenc nélküli alternatíva: <b>Potree webes nézet</b> (böngészőben nézhető, mérhető, "
-                      "mappaként megosztható).<br>"
-                      "ℹ <b>NX</b>: a felülethez a lenti <b>STL</b> (File › Import › STL), kevés ponthoz a <b>CSV</b> "
-                      "(File › Import › Points from File). Ha együtt használod őket, az STL-nél kapcsold ki az "
-                      "origóba tolást, és kapcsold be a m → mm átváltást, hogy fedjék egymást.")
-        note.setWordWrap(True)
-        note.setStyleSheet("color:#555")
-        l_out.addWidget(QLabel("Formátum:"), 0, 0)
-        l_out.addWidget(self.out_fmt, 0, 1, 1, 2)
-        l_out.addWidget(QLabel("Kimenet:"), 1, 0)
-        l_out.addWidget(self.out_path, 1, 1)
-        l_out.addWidget(b_out, 1, 2)
-        l_out.addWidget(self.b_save, 1, 3)
-        l_out.addWidget(note, 2, 0, 1, 4)
-        root.addWidget(g_out)
+        r.addWidget(self.b_save)
+        lp.addLayout(r)
+        lp.addWidget(self._muted(
+            "<b>TruView</b>: csak LGS/LGSX-et nyit meg, ezt csak a Leica Cyclone tud írni. Mentsd <b>E57</b>-be, "
+            "és a Cyclone REGISTER 360 PLUS-ból publikáld LGSX-ként. Licenc nélküli alternatíva: "
+            "<b>Potree webes nézet</b>.<br><b>NX</b>: felülethez az <b>STL háló</b> fül (File › Import › STL), "
+            "kevés ponthoz a <b>CSV</b> (File › Import › Points from File)."))
+        lp.addStretch(1)
+        self.tabs.addTab(tp, "Pontfelhő")
 
-        # --- STL
-        g_stl = QGroupBox("4. Low poly STL export (opcionális)")
-        l_stl = QGridLayout(g_stl)
-        self.tri_slider = QSlider(Qt.Horizontal)
-        self.tri_slider.setRange(0, 100)
-        self.tri_slider.setValue(50)
-        self.tri_slider.valueChanged.connect(self.tri_changed)
-        self.lbl_tri = QLabel()
-        self.depth = QSpinBox()
-        self.depth.setRange(6, 11)
-        self.depth.setValue(9)
-        self.depth.setToolTip("Poisson-mélység: nagyobb = részletesebb felület, lassabb.")
+        # -- STL fül
+        ts = QWidget()
+        ls = QVBoxLayout(ts)
+        ls.setContentsMargins(0, 10, 0, 0)
+        ls.setSpacing(10)
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Pontosság (megengedett eltérés)"))
+        self.stl_tol = QDoubleSpinBox()
+        self.stl_tol.setDecimals(1)
+        self.stl_tol.setRange(0.5, 1000)
+        self.stl_tol.setValue(10.0)
+        self.stl_tol.setSuffix(" mm")
+        self.stl_tol.setMinimumWidth(110)
+        self.stl_tol.setToolTip("A háló legfeljebb ennyivel térhet el a pontoktól (a pontok 95%-ánál). "
+                                "A mintavételt, a felület részletességét és a háromszögszámot a program "
+                                "ebből és a mért pontsűrűségből állítja be.")
+        self.stl_tol.valueChanged.connect(self.update_stl_plan)
+        r.addWidget(self.stl_tol)
+        r.addStretch(1)
+        ls.addLayout(r)
+        self.lbl_stl_plan = self._muted("Beolvasás után a program kiszámolja a háló beállításait.")
+        ls.addWidget(self.lbl_stl_plan)
         self.chk_origin = QCheckBox("Origóba tolás (ajánlott, főleg geodéziai koordinátáknál)")
         self.chk_origin.setChecked(True)
-        self.chk_mm = QCheckBox("Méter → milliméter (×1000, 3D nyomtatáshoz)")
-        self.chk_from_reduced = QCheckBox("A ritkított felhőből készüljön (különben az eredetiből)")
-        self.chk_from_reduced.setChecked(True)
+        self.chk_mm = QCheckBox("Méter → milliméter (×1000, NX-hez és 3D nyomtatáshoz)")
+        ls.addWidget(self.chk_origin)
+        ls.addWidget(self.chk_mm)
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Kimenet"))
         self.stl_path = QLineEdit()
         b_stl_p = QPushButton("Tallózás…")
         b_stl_p.clicked.connect(self.pick_stl)
+        r.addWidget(self.stl_path, 1)
+        r.addWidget(b_stl_p)
+        ls.addLayout(r)
+        r = QHBoxLayout()
+        self.lbl_stl_result = QLabel("")
+        self.lbl_stl_result.setWordWrap(True)
+        r.addWidget(self.lbl_stl_result, 1)
         self.b_stl = QPushButton("STL mentése")
+        self.b_stl.setObjectName("primary")
         self.b_stl.setEnabled(False)
         self.b_stl.clicked.connect(self.save_stl)
-        l_stl.addWidget(QLabel("Háromszögek:"), 0, 0)
-        l_stl.addWidget(self.tri_slider, 0, 1, 1, 2)
-        l_stl.addWidget(self.lbl_tri, 0, 3)
-        l_stl.addWidget(QLabel("Részletesség:"), 1, 0)
-        l_stl.addWidget(self.depth, 1, 1)
-        l_stl.addWidget(self.chk_origin, 2, 0, 1, 4)
-        l_stl.addWidget(self.chk_mm, 3, 0, 1, 4)
-        l_stl.addWidget(self.chk_from_reduced, 4, 0, 1, 4)
-        l_stl.addWidget(QLabel("Kimenet:"), 5, 0)
-        l_stl.addWidget(self.stl_path, 5, 1, 1, 1)
-        l_stl.addWidget(b_stl_p, 5, 2)
-        l_stl.addWidget(self.b_stl, 5, 3)
-        l_stl.setColumnStretch(1, 1)
-        root.addWidget(g_stl)
-        self.tri_changed()
+        r.addWidget(self.b_stl, 0, Qt.AlignTop)
+        ls.addLayout(r)
+        ls.addStretch(1)
+        self.tabs.addTab(ts, "STL háló")
+        left.addStretch(1)
 
-        # --- állapot
+        # ---------------- jobb oszlop: áttekintés + folyamat
+        right = QVBoxLayout()
+        right.setSpacing(14)
+        body.addLayout(right, 2)
+        co = self._card(right, "", "Áttekintés")
+        g = QGridLayout()
+        g.setSpacing(10)
+        self.t_points = self._tile(g, 0, 0, "PONTOK")
+        self.t_spacing = self._tile(g, 0, 1, "ÁTLAGOS PONTKÖZ")
+        self.t_extent = self._tile(g, 1, 0, "KITERJEDÉS")
+        self.t_reduced = self._tile(g, 1, 1, "RITKÍTVA")
+        co.addLayout(g)
+        cp = self._card(right, "", "Folyamat")
+        self.lbl_status = self._muted("Válassz egy pontfelhőt a kezdéshez.")
+        cp.addWidget(self.lbl_status)
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
+        self.bar.setTextVisible(False)
+        self.bar.setFixedHeight(8)
+        cp.addWidget(self.bar)
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(500)
-        root.addWidget(self.bar)
-        root.addWidget(self.log, 1)
+        cp.addWidget(self.log, 1)
+        right.setStretch(1, 1)
+
+    def set_status(self, text: str):
+        self.lbl_status.setText(text)
 
     # ------------------------------------------------------------------ segédek
     def msg(self, text: str):
@@ -250,7 +391,7 @@ class MainWindow(QMainWindow):
         thread = threading.Thread(target=worker.run, daemon=True)
         pair = (thread, worker)
         self._jobs.append(pair)  # referencia megtartása, amíg a szál fut
-        worker.progress.connect(lambda f, m: (self.bar.setValue(int(f * 1000)), self.statusBar().showMessage(m)),
+        worker.progress.connect(lambda f, m: (self.bar.setValue(int(f * 1000)), self.set_status(m)),
                                 Qt.QueuedConnection)
 
         def ok(res):
@@ -290,7 +431,7 @@ class MainWindow(QMainWindow):
 
         def done(info):
             self.bar.setValue(0)
-            self.statusBar().showMessage("Kész – kattints a „Beolvasás és sűrűség mérése” gombra.")
+            self.set_status("Kész – kattints a „Beolvasás és sűrűség mérése” gombra.")
             if isinstance(info, Exception):
                 self.msg("Fejléc nem olvasható: " + str(info))
                 return
@@ -328,13 +469,22 @@ class MainWindow(QMainWindow):
         s_mm = self.spacing * 1000
         dens = 1.0 / (self.spacing ** 2) if self.spacing > 0 else 0
         self.lbl_info.setText(
-            f"<b>Pontok:</b> {fmt_n(len(pc))} &nbsp; <b>Kiterjedés:</b> {ext[0]:.2f} × {ext[1]:.2f} × {ext[2]:.2f} m<br>"
-            f"<b>Jelenlegi átlagos pontköz:</b> {s_mm:.2f} mm &nbsp; (≈ {fmt_n(int(dens))} pont/m² felületen)<br>"
-            f"Szín: {'van' if pc.rgb is not None else 'nincs'}, intenzitás: {'van' if pc.intensity is not None else 'nincs'}"
+            f"{Path(self.in_path.text()).name} · ≈ {fmt_n(int(dens))} pont/m² felületen · "
+            f"szín: {'van' if pc.rgb is not None else 'nincs'} · "
+            f"intenzitás: {'van' if pc.intensity is not None else 'nincs'}"
             + (f"<br><i>Előritkítva beolvasva (minden {self.pre_step.value()}. pont) – az eredeti fájl sűrűbb.</i>"
                if self.pre_step.value() > 1 else "")
         )
         self.msg(f"Beolvasva: {fmt_n(len(pc))} pont, pontköz {s_mm:.2f} mm")
+        self.t_points.setText(fmt_n(len(pc)))
+        self.t_spacing.setText(f"{s_mm:.2f} mm")
+        self.t_extent.setText(f"{ext[0]:.1f} × {ext[1]:.1f} × {ext[2]:.1f} m")
+        self.t_reduced.setText("–")
+        self.stl_tol.blockSignals(True)
+        self.stl_tol.setValue(max(self.stl_tol.value(), round(s_mm, 1)))
+        self.stl_tol.blockSignals(False)
+        self.update_stl_plan()
+        self.set_status("Beolvasva. Állítsd be a rácsméretet, aztán exportálj.")
         self.spin_mm.setRange(max(0.01, s_mm), max(s_mm * RANGE_FACTOR, 1.0))
         self.slider.blockSignals(True)
         self.slider.setValue(int(SLIDER_MAX * math.log(4) / math.log(RANGE_FACTOR)))  # alapból 4× ritkább
@@ -381,6 +531,7 @@ class MainWindow(QMainWindow):
         def done(res):
             self.reduced_voxel, self.reduced, s_new = res
             n0, n1 = len(self.cloud), len(self.reduced)
+            self.t_reduced.setText(f"{fmt_n(n1)}  ({100 * n1 / max(1, n0):.1f}%)")
             self.lbl_target.setText(
                 f"Rácsméret: {v * 1000:.2f} mm → <b>{fmt_n(n1)}</b> pont "
                 f"({100 * n1 / max(1, n0):.1f}% marad, {100 * (1 - n1 / max(1, n0)):.1f}% csökkenés)<br>"
@@ -566,32 +717,126 @@ class MainWindow(QMainWindow):
                 shutil.rmtree(d, ignore_errors=True)
         super().closeEvent(event)
 
-    def tri_count(self) -> int:
-        # 1 000 … 1 000 000 háromszög, logaritmikus skálán
-        return int(round(1000 * 1000 ** (self.tri_slider.value() / 100), -2))
-
-    def tri_changed(self):
-        self.lbl_tri.setText(fmt_n(self.tri_count()))
+    def update_stl_plan(self):
+        if self.cloud is None or self.spacing <= 0:
+            return
+        pl = core.plan_stl(len(self.cloud), self.spacing, self.stl_tol.value() / 1000)
+        mins = pl["seconds"] / 60
+        t = "kevesebb mint 1 perc" if mins < 1 else (f"≈ {mins:.0f} perc" if mins < 90 else f"≈ {mins / 60:.1f} óra")
+        txt = (f"Automatikus beállítás: mintavétel <b>{pl['voxel'] * 1000:.1f} mm</b>-es rácson · "
+               f"≈ {fmt_n(pl['points'])} munkapont · {pl['tiles']} csempe · várható idő: <b>{t}</b>.<br>"
+               "A háromszögszámot a program úgy választja meg, hogy a pontok 95%-a a tűrésen belül maradjon, "
+               "és ezt a végén meg is méri.")
+        for w in pl["warnings"]:
+            txt += f"<br><span style='color:#b45309'>⚠ {w}</span>"
+        self.lbl_stl_plan.setText(txt)
 
     def save_stl(self):
         path = self.stl_path.text().strip()
         if self.cloud is None or not self.check_target(path):
             return
-        tris, depth = self.tri_count(), self.depth.value()
+        tol = self.stl_tol.value() / 1000
+        pl = core.plan_stl(len(self.cloud), self.spacing, tol)
+        if pl["seconds"] > 20 * 60 and QMessageBox.question(
+                self, "Hosszú számítás",
+                f"Ezzel a pontossággal a háló készítése kb. {pl['seconds'] / 60:.0f} percig tart "
+                f"({pl['tiles']} csempe). Durvább pontossággal sokkal gyorsabb.\n\nElindítod?") != QMessageBox.Yes:
+            return
         origin, scale = self.chk_origin.isChecked(), 1000.0 if self.chk_mm.isChecked() else 1.0
-        use_reduced = self.chk_from_reduced.isChecked()
+        cloud, spacing = self.cloud, self.spacing
+        self.lbl_stl_result.setText("")
 
         def job(progress):
-            src = self.get_reduced(progress) if use_reduced else self.cloud
-            sp = self.reduced_voxel if use_reduced else self.spacing
-            return core.export_stl(src, path, tris, depth, sp, origin, scale, progress)
+            return core.export_stl(cloud, path, tol, spacing, origin, scale, progress)
 
-        self.run(job, done=lambda n: self.msg(f"STL mentve: {path} ({fmt_n(n)} háromszög)"))
+        def done(res):
+            ok = res["p95"] <= tol
+            color = "#15803d" if ok else "#b45309"
+            mark = "✓" if ok else "⚠"
+            self.lbl_stl_result.setText(
+                f"<span style='color:{color}'><b>{mark} {fmt_n(res['triangles'])} háromszög</b> · a pontok "
+                f"{res['within'] * 100:.1f}%-a {tol * 1000:.1f} mm-en belül · 95%-os eltérés "
+                f"{res['p95'] * 1000:.1f} mm, medián {res['p50'] * 1000:.1f} mm</span>")
+            self.msg(f"STL mentve: {path} – {fmt_n(res['triangles'])} háromszög, {res['tiles']} csempe, "
+                     f"95%-os eltérés {res['p95'] * 1000:.2f} mm, {res['seconds'] / 60:.1f} perc")
+            if not ok:
+                self.msg("Figyelem: a kért pontosság nem mindenhol teljesült (zajos vagy hiányos részek, "
+                         "vagy a pontköznél finomabb tűrés).")
+
+        self.run(job, done=done)
+
+
+STYLE = """
+* { font-family: 'Segoe UI'; font-size: 10pt; color: #1f2937; }
+QMainWindow, QWidget#leftCol { background: #f3f5f9; }
+QScrollArea { background: transparent; }
+QFrame#card { background: #ffffff; border: 1px solid #e3e7ee; border-radius: 12px; }
+QFrame#card QLabel, QFrame#card QCheckBox { background: transparent; }
+QLabel#appTitle { font-size: 17pt; font-weight: 600; }
+QLabel#cardTitle { font-size: 12pt; font-weight: 600; }
+QLabel#muted { color: #6b7280; }
+QLabel#pill { background: #e0e7ff; color: #3730a3; border-radius: 10px; padding: 3px 10px; font-weight: 600; }
+QFrame#card QLabel#badge { background: #2563eb; color: white; border-radius: 12px; font-weight: 700;
+               min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; }
+QFrame#tile { background: #f8fafc; border: 1px solid #edf1f7; border-radius: 10px; }
+QLabel#tileCaption { color: #6b7280; font-size: 8pt; font-weight: 600; letter-spacing: 0.5px; }
+QLabel#tileValue { font-size: 13pt; font-weight: 600; }
+QPushButton { background: #ffffff; border: 1px solid #d1d5db; border-radius: 8px; padding: 7px 14px; }
+QPushButton:hover { background: #f3f4f6; border-color: #c4c9d2; }
+QPushButton:pressed { background: #e5e7eb; }
+QPushButton#primary { background: #2563eb; color: white; border: 1px solid #2563eb; font-weight: 600; }
+QPushButton#primary:hover { background: #1d4ed8; border-color: #1d4ed8; }
+QPushButton:disabled, QPushButton#primary:disabled { background: #f3f4f6; color: #9ca3af; border-color: #e5e7eb; }
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
+    background: #ffffff; border: 1px solid #d1d5db; border-radius: 8px; padding: 6px 8px; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border: 1px solid #2563eb; }
+QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled { background: #f9fafb; color: #9ca3af; }
+QComboBox::drop-down { border: none; width: 24px; }
+QSlider::groove:horizontal { height: 6px; background: #e5e7eb; border-radius: 3px; }
+QSlider::sub-page:horizontal { background: #2563eb; border-radius: 3px; }
+QSlider::sub-page:horizontal:disabled { background: #cbd5e1; }
+QSlider::handle:horizontal { background: #ffffff; border: 2px solid #2563eb; width: 14px; height: 14px;
+                             margin: -6px 0; border-radius: 9px; }
+QSlider::handle:horizontal:disabled { border-color: #cbd5e1; }
+QProgressBar { background: #e5e7eb; border: none; border-radius: 4px; }
+QProgressBar::chunk { background: #2563eb; border-radius: 4px; }
+QTabWidget::pane { border: none; border-top: 1px solid #e5e7eb; }
+QTabBar::tab { background: transparent; border: none; padding: 8px 16px; color: #6b7280; font-weight: 600; }
+QTabBar::tab:selected { color: #2563eb; border-bottom: 2px solid #2563eb; }
+QTabBar::tab:hover { color: #1f2937; }
+QPlainTextEdit { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px;
+                 font-family: Consolas; font-size: 9pt; color: #374151; }
+QCheckBox { spacing: 8px; }
+QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #9ca3af; border-radius: 4px; background: #ffffff; }
+QCheckBox::indicator:hover { border-color: #2563eb; }
+QCheckBox::indicator:checked { background: #2563eb; border-color: #2563eb; image: url(%CHECK%); }
+QToolTip { background: #111827; color: #f9fafb; border: none; padding: 6px; border-radius: 6px; }
+QScrollBar:vertical { background: transparent; width: 10px; }
+QScrollBar::handle:vertical { background: #d1d5db; border-radius: 5px; min-height: 30px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+"""
+
+
+def _check_icon() -> str:
+    """Fehér pipa ikon a jelölőnégyzethez (ideiglenes SVG fájl)."""
+    import tempfile
+    f = Path(tempfile.gettempdir()) / "pontfelho_ritkito_check.svg"
+    if not f.exists():
+        f.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">'
+                     '<path d="M3.5 8.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.2" '
+                     'stroke-linecap="round" stroke-linejoin="round"/></svg>', encoding="utf-8")
+    return f.as_posix()
+
+
+def apply_style(app: QApplication):
+    app.setStyle("Fusion")
+    app.setStyleSheet(STYLE.replace("%CHECK%", _check_icon()))
 
 
 def main():
     import sys
     app = QApplication(sys.argv)
+    apply_style(app)
     w = MainWindow()
     w.show()
     sys.exit(app.exec())
