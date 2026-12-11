@@ -55,7 +55,7 @@ Követelmények: Python 3.12, .NET 8 SDK, Inno Setup 6.
 .\build.ps1
 ```
 
-Eredmény: `dist\PontfelhoRitkito-Setup-1.4.0.exe`.
+Eredmény: `dist\PontfelhoRitkito-Setup-1.4.1.exe`.
 
 Felépítés:
 

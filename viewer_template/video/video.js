@@ -33,16 +33,43 @@
 	function canvas() { return viewer.renderer.domElement; }
 
 	// ------------------------------------------------------------------ kódoló + MP4
+	// Kipróbálja a beállítást egy valódi próbakockával: az isConfigSupported néha "igen"-t mond, de a
+	// hardveres kódoló induláskor mégis hibát ad (és bezárul). Ilyenkor szoftveres kódolásra vált.
+	async function testConfig(cfg) {
+		let failed = null, got = 0;
+		const enc = new VideoEncoder({ output: () => { got++; }, error: e => { failed = e; } });
+		try {
+			enc.configure(cfg);
+			const c = new OffscreenCanvas(cfg.width, cfg.height);
+			c.getContext("2d").fillRect(0, 0, cfg.width, cfg.height);
+			for (let i = 0; i < 2; i++) {
+				const f = new VideoFrame(c, { timestamp: i * 33333 });
+				enc.encode(f, { keyFrame: i === 0 });
+				f.close();
+			}
+			await enc.flush();
+		} catch (e) { failed = failed || e; }
+		try { if (enc.state !== "closed") enc.close(); } catch (e) { /* már zárva */ }
+		return !failed && got > 0 ? null : (failed || new Error("nem adott kimenetet"));
+	}
+
 	async function pickCodec(w, h, fps, bitrate) {
-		for (const codec of CODECS) {
-			const cfg = { codec, width: w, height: h, bitrate, framerate: fps, latencyMode: "quality",
-			              avc: { format: "avc" } };
-			try {
-				const s = await VideoEncoder.isConfigSupported(cfg);
-				if (s.supported) return cfg;
-			} catch (e) { /* próbáljuk a következőt */ }
+		let lastErr = null;
+		for (const hw of ["no-preference", "prefer-software"]) {
+			for (const codec of CODECS) {
+				const cfg = { codec, width: w, height: h, bitrate, framerate: fps, latencyMode: "quality",
+				              hardwareAcceleration: hw, avc: { format: "avc" } };
+				try {
+					const s = await VideoEncoder.isConfigSupported(cfg);
+					if (!s.supported) continue;
+				} catch (e) { continue; }
+				lastErr = await testConfig(cfg);
+				if (!lastErr) return cfg;
+				console.warn("Videókódoló beállítás nem működik:", codec, hw, lastErr);
+			}
 		}
-		throw new Error(`A böngésző nem tud ${w}×${h} H.264 videót kódolni. Válassz kisebb felbontást.`);
+		throw new Error(`A böngésző nem tud ${w}×${h} H.264 videót kódolni` +
+		                (lastErr ? ` (${lastErr.message})` : "") + ". Válassz kisebb felbontást vagy bitrátát.");
 	}
 
 	async function openTarget(suggested) {
@@ -54,7 +81,8 @@
 			});
 			const stream = await handle.createWritable();
 			return { target: new Mp4Muxer.FileSystemWritableFileStreamTarget(stream),
-			         finish: async () => { await stream.close(); return handle.name; } };
+			         finish: async () => { await stream.close(); return handle.name; },
+			         abort: async () => { try { await stream.abort(); } catch (e) { /* már zárva */ } } };
 		}
 		const target = new Mp4Muxer.ArrayBufferTarget();
 		return { target, finish: async () => {
@@ -64,7 +92,7 @@
 			a.click();
 			setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 			return suggested;
-		} };
+		}, abort: async () => {} };
 	}
 
 	async function createWriter(w, h, fps, bitrate, name) {
@@ -76,31 +104,50 @@
 		                                   video: { codec: "avc", width: w, height: h, frameRate: fps },
 		                                   firstTimestampBehavior: "offset" });
 		let err = null;
-		const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
-		                               error: e => { err = e; } });
+		const enc = new VideoEncoder({
+			output: (chunk, meta) => { try { muxer.addVideoChunk(chunk, meta); } catch (e) { err = err || e; } },
+			error: e => { err = err || e; },
+		});
 		enc.configure(cfg);
-		let n = 0, firstTs = null, lastTs = 0;
-		return {
-			async add(frameSource, tsMicro, keyFrame) {
-				if (err) throw err;
-				while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 5));
-				const f = new VideoFrame(frameSource, { timestamp: Math.round(tsMicro),
-				                                         visibleRect: { x: 0, y: 0, width: w, height: h } });
-				enc.encode(f, { keyFrame: keyFrame || n % (fps * 2) === 0 });
-				if (firstTs === null) firstTs = tsMicro;
-				lastTs = tsMicro;
-				f.close();
-				n++;
+		// fix méretű köztes vászon: ha közben átméreteződik az ablak, a videó mérete akkor sem változik
+		const stage = new OffscreenCanvas(w, h), g = stage.getContext("2d");
+		let n = 0, firstTs = null, lastTs = -1, pending = false;
+		const fail = () => new Error("A videókódoló leállt: " + (err && err.message ? err.message : err));
+		const api = {
+			busy: () => pending || enc.encodeQueueSize > 4,
+			failed: () => err ? fail() : null,
+			async add(src, tsMicro, keyFrame) {
+				if (err || enc.state === "closed") throw fail();
+				pending = true;
+				try {
+					while (enc.encodeQueueSize > 4 && !err) await new Promise(r => setTimeout(r, 4));
+					if (err || enc.state === "closed") throw fail();
+					const ts = Math.max(Math.round(tsMicro), lastTs + 1);     // mindig növekvő időbélyeg
+					g.drawImage(src, 0, 0, w, h);
+					const f = new VideoFrame(stage, { timestamp: ts });
+					try { enc.encode(f, { keyFrame: keyFrame || n % (fps * 2) === 0 }); }
+					finally { f.close(); }
+					if (firstTs === null) firstTs = ts;
+					lastTs = ts;
+					n++;
+				} finally { pending = false; }
 			},
 			async close() {
-				await enc.flush();
-				enc.close();
+				// ha a kódoló menet közben leállt, az addig elkészült részt akkor is elmentjük
+				try { if (enc.state !== "closed") await enc.flush(); } catch (e) { err = err || e; }
+				try { if (enc.state !== "closed") enc.close(); } catch (e) { /* már zárva */ }
+				if (!n) { await out.abort(); throw err ? fail() : new Error("Nem készült egy képkocka sem."); }
 				muxer.finalize();
 				return out.finish();
+			},
+			async abort() {
+				try { if (enc.state !== "closed") enc.close(); } catch (e) { /* már zárva */ }
+				await out.abort();
 			},
 			frames: () => n,
 			seconds: () => firstTs === null ? 0 : (lastTs - firstTs) / 1e6 + 1 / fps,
 		};
+		return api;
 	}
 
 	// ------------------------------------------------------------------ felbontás
@@ -170,8 +217,9 @@
 			const onRender = () => {
 				const now = performance.now();
 				if (now - last < 1000 / s.fps - 2) return;   // legfeljebb a választott képkocka/mp
+				if (!live || writer.busy()) return;           // ha a kódoló nem győzi, ezt a képkockát kihagyjuk
 				last = now;
-				writer.add(canvas(), (now - t0) * 1000).catch(e => { status("Hiba: " + e.message, true); stopLive(); });
+				writer.add(canvas(), (now - t0) * 1000).catch(e => { if (live) { live.error = e; stopLive(); } });
 			};
 			viewer.addEventListener("render.pass.end", onRender);
 			live = { writer, onRender, t0, w, h };
@@ -191,6 +239,7 @@
 
 	async function stopLive() {
 		const l = live;
+		if (!l) return;
 		live = null;
 		viewer.removeEventListener("render.pass.end", l.onRender);
 		$id("vid_rec").textContent = "● Élő felvétel";
@@ -198,7 +247,9 @@
 		status("Videó lezárása…");
 		try {
 			const name = await l.writer.close();
-			status(`Kész: ${name} (${l.w}×${l.h}, ${fmtTime(l.writer.seconds())}, ${l.writer.frames()} képkocka)`);
+			const msg = `${name} (${l.w}×${l.h}, ${fmtTime(l.writer.seconds())}, ${l.writer.frames()} képkocka)`;
+			if (l.error) status(`A felvétel hiba miatt leállt (${l.error.message}). Az addig felvett rész mentve: ${msg}`, true);
+			else status("Kész: " + msg);
 		} catch (e) {
 			status("Hiba a mentéskor: " + e.message, true);
 		}
@@ -339,8 +390,11 @@
 			status(cancel ? `Megszakítva – az eddigi rész mentve: ${name}`
 			              : `Kész: ${name} (${w}×${h}, ${s.fps} fps, ${fmtTime(dur)})`);
 		} catch (e) {
-			if (e.name !== "AbortError") status("Hiba: " + e.message, true);
-			else status("Mentés megszakítva.");
+			let saved = null;
+			if (writer && writer.frames() > 0) { try { saved = await writer.close(); } catch (e2) { await writer.abort(); } }
+			else if (writer) await writer.abort();
+			if (e.name === "AbortError") status("Mentés megszakítva.");
+			else status("Hiba: " + e.message + (saved ? ` – az addig elkészült rész mentve: ${saved}` : ""), true);
 		}
 		leaveCapture();
 		setBusy(false);

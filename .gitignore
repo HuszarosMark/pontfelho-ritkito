@@ -20,3 +20,8 @@ obj/
 /*.ply
 /*.xyz
 /*.csv
+
+# felhasználói videók és a böngésző félkész mentései
+*.mp4
+*.crswap
+flyover_utvonal*.json
