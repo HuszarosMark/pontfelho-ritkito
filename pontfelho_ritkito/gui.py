@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import os
 import threading
 import traceback
 from pathlib import Path
@@ -18,6 +19,33 @@ from . import __version__
 
 SLIDER_MAX = 1000
 RANGE_FACTOR = 200.0  # a csúszka a jelenlegi pontköz 1×–200×-áig állít
+
+
+def _pid_alive(pid: int) -> bool:
+    import ctypes
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return False
+    code = ctypes.c_ulong()
+    k.GetExitCodeProcess(h, ctypes.byref(code))
+    k.CloseHandle(h)
+    return code.value == 259  # STILL_ACTIVE
+
+
+def cleanup_old_previews():
+    """Egy korábbi, nem rendesen bezárt futás ottmaradt előnézeteinek törlése."""
+    import shutil
+    root = core.preview_root()
+    if not root.exists():
+        return
+    for d in root.iterdir():
+        try:
+            pid = int(d.name.split("_")[0])
+        except ValueError:
+            continue
+        if pid != os.getpid() and not _pid_alive(pid):
+            shutil.rmtree(d, ignore_errors=True)
 
 
 def fmt_n(n: int) -> str:
@@ -46,13 +74,19 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(f"Pontfelhő Ritkító {__version__}")
-        self.resize(760, 720)
+        self.resize(900, 820)
         self.cloud: core.PointCloud | None = None
         self.info: core.CloudInfo | None = None
         self.spacing = 0.0
         self.reduced: core.PointCloud | None = None
         self.reduced_voxel = -1.0
         self._jobs = []
+        self._servers = []           # a programból indított nézetszerverek (bezáráskor leállnak)
+        self._preview_proc = None    # az aktuális előnézet szervere
+        self._preview_dir = None
+        self._preview_key = None
+        self._preview_seq = 0
+        cleanup_old_previews()
 
         w = QWidget()
         root = QVBoxLayout(w)
@@ -102,6 +136,25 @@ class MainWindow(QMainWindow):
         l_d.addWidget(self.spin_mm, 0, 2)
         l_d.addWidget(self.lbl_target, 1, 0, 1, 3)
         root.addWidget(g_d)
+
+        # --- megtekintés
+        g_v = QGroupBox("Megtekintés böngészőben (Potree)")
+        l_v = QHBoxLayout(g_v)
+        self.b_view = QPushButton("Ritkított felhő megnézése")
+        self.b_view.setToolTip("A beállított rácsmérettel ritkított felhőt megnyitja a böngészőben "
+                               "(forgatás, nagyítás, mérés). Nem kell előtte menteni.")
+        self.b_view.setEnabled(False)
+        self.b_view.clicked.connect(self.view_reduced)
+        b_open_view = QPushButton("Mentett nézet megnyitása…")
+        b_open_view.setToolTip("Egy korábban „Potree webes nézet” formátumban mentett mappa megnyitása.")
+        b_open_view.clicked.connect(self.open_saved_view)
+        lbl_v = QLabel("Csak ezen a gépen fut, semmit nem tölt fel. A program bezárásakor a nézet is bezárul.")
+        lbl_v.setStyleSheet("color:#555")
+        lbl_v.setWordWrap(True)
+        l_v.addWidget(self.b_view)
+        l_v.addWidget(b_open_view)
+        l_v.addWidget(lbl_v, 1)
+        root.addWidget(g_v)
 
         # --- pontfelhő mentés
         g_out = QGroupBox("3. Ritkított pontfelhő mentése")
@@ -186,7 +239,7 @@ class MainWindow(QMainWindow):
         self.log.appendPlainText(text)
 
     def busy(self, on: bool):
-        for b in (self.b_load, self.b_save, self.b_stl):
+        for b in (self.b_load, self.b_save, self.b_stl, self.b_view):
             b.setEnabled(not on and (b is self.b_load or self.cloud is not None))
         self.slider.setEnabled(not on and self.cloud is not None)
         self.spin_mm.setEnabled(not on and self.cloud is not None)
@@ -429,7 +482,7 @@ class MainWindow(QMainWindow):
                                         "A nézet elkészült. A mappát egyben másolhatod vagy megoszthatod; "
                                         "a benne lévő Megnyitas.bat indítja.\n\nMegnyitod most a böngészőben?") \
                         == QMessageBox.Yes:
-                    core.open_potree(path)
+                    self._start_viewer(path)
 
             self.run(pjob, done=pdone)
             return
@@ -442,6 +495,77 @@ class MainWindow(QMainWindow):
         self.run(job, done=lambda n: self.msg(f"Mentve: {path} ({fmt_n(n)} pont)"))
 
     # ------------------------------------------------------------------ STL
+    # ------------------------------------------------------------------ megtekintés
+    def _start_viewer(self, folder: str):
+        self._servers.append(core.open_potree(folder, hidden=True))
+        self.msg(f"Nézet megnyitva a böngészőben: {folder}")
+
+    def _stop_preview(self):
+        import shutil
+        if self._preview_proc is not None:
+            if self._preview_proc.poll() is None:
+                self._preview_proc.kill()
+                self._preview_proc.wait(5)
+            self._preview_proc = None
+        if self._preview_dir:
+            shutil.rmtree(self._preview_dir, ignore_errors=True)
+            self._preview_dir, self._preview_key = None, None
+
+    def view_reduced(self):
+        if self.cloud is None:
+            return
+        key = (self.in_path.text().strip(), self.pre_step.value(), round(self.voxel_m(), 9))
+        if key == self._preview_key and self._preview_dir and core.is_potree_view(self._preview_dir):
+            if self._preview_proc is not None and self._preview_proc.poll() is None:
+                self._preview_proc.kill()
+            self._preview_proc = core.open_potree(self._preview_dir, hidden=True)
+            self.msg("Előnézet újra megnyitva a böngészőben.")
+            return
+        self._stop_preview()
+        self._preview_seq += 1
+        folder = str(core.preview_root() / f"{os.getpid()}_{self._preview_seq}")
+        title = Path(key[0]).stem + " (előnézet)"
+
+        def job(progress):
+            r = self.get_reduced(progress)
+            core.export_potree(r, folder, title, progress)
+            return len(r)
+
+        def done(n):
+            self._preview_dir, self._preview_key = folder, key
+            self._preview_proc = core.open_potree(folder, hidden=True)
+            self.msg(f"Előnézet megnyitva a böngészőben ({fmt_n(n)} pont, rács {key[2] * 1000:.2f} mm).")
+
+        self.run(job, done=done)
+
+    def open_saved_view(self):
+        start = self.out_path.text().strip() if self.is_potree() else ""
+        d = QFileDialog.getExistingDirectory(self, "Mentett Potree nézet mappája", start)
+        if not d:
+            return
+        if not core.is_potree_view(d):
+            QMessageBox.warning(self, "Nem Potree nézet",
+                                f"{d}\nnem Potree nézet mappa.\n\nVálaszd ki azt a mappát, amit a program a "
+                                "„Potree webes nézet (mappa)” formátummal mentett (benne van a Megnyitas.bat).")
+            return
+        self._start_viewer(d)
+
+    def closeEvent(self, event):
+        import shutil
+        for p in self._servers + ([self._preview_proc] if self._preview_proc else []):
+            if p.poll() is None:
+                p.kill()
+        for p in self._servers + ([self._preview_proc] if self._preview_proc else []):
+            try:
+                p.wait(5)
+            except Exception:  # noqa: BLE001
+                pass
+        root = core.preview_root()
+        if root.exists():
+            for d in root.glob(f"{os.getpid()}_*"):
+                shutil.rmtree(d, ignore_errors=True)
+        super().closeEvent(event)
+
     def tri_count(self) -> int:
         # 1 000 … 1 000 000 háromszög, logaritmikus skálán
         return int(round(1000 * 1000 ** (self.tri_slider.value() / 100), -2))

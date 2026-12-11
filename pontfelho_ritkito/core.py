@@ -570,6 +570,20 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
     return out
 
 
-def open_potree(outdir: str) -> None:
-    """Elindítja a mappa helyi szerverét, ami megnyitja a böngészőt."""
-    subprocess.Popen([str(Path(outdir) / "PontfelhoNezo.exe")], cwd=outdir)
+def is_potree_view(path: str) -> bool:
+    p = Path(path)
+    return (p / "PontfelhoNezo.exe").exists() and (p / "index.html").exists() \
+        and (p / "pointcloud" / "metadata.json").exists()
+
+
+def preview_root() -> Path:
+    """Ideiglenes előnézetek helye (a program bezárásakor törlődik)."""
+    base = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
+    return Path(base) / "PontfelhoRitkito" / "elonezet"
+
+
+def open_potree(outdir: str, hidden: bool = False) -> subprocess.Popen:
+    """Elindítja a mappa helyi szerverét, ami megnyitja a böngészőt.
+    hidden=True: konzolablak nélkül fut, a hívó állítja le (a programból indított nézetek)."""
+    return subprocess.Popen([str(Path(outdir) / "PontfelhoNezo.exe")], cwd=outdir,
+                            creationflags=_creationflags() if hidden else 0)
