@@ -19,6 +19,8 @@ import laspy
 import open3d as o3d
 import pye57
 from scipy.spatial import cKDTree
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 ProgressCb = Optional[Callable[[float, str], None]]
 
@@ -318,6 +320,86 @@ def voxel_downsample(pc: PointCloud, voxel: float) -> PointCloud:
         _, first = np.unique(idx, axis=0, return_index=True)
     first.sort()
     return pc.subset(first)
+
+
+# --------------------------------------------------------------------------- tisztítás
+
+def default_clean_params(n_points: int, spacing: float) -> tuple[float, int]:
+    """Javasolt kapcsolódási távolság (m) és legkisebb megtartott csoport (pont)."""
+    # 10 cm: a ritkán mintázott vékony elemek (kábel, cső) sem szakadnak le, a lebegő zaj mégis elkülönül
+    link = max(0.10, 6.0 * spacing)
+    # a szerkezethez nem kapcsolódó részből csak a nagy (a teljes felhő ≥ 0,5%-a) marad meg
+    min_pts = int(max(1000, n_points * 0.005))
+    return round(link, 3), min_pts
+
+
+def find_floating(xyz: np.ndarray, link: float, min_pts: int, progress: ProgressCb = None):
+    """Lebegő pontok keresése: a falhoz, plafonhoz, padlóhoz nem kapcsolódó kis pontcsoportok.
+
+    A teret `link` élhosszú kockákra osztja. Két foglalt kocka összetartozik, ha érintkezik (oldallal,
+    éllel vagy csúccsal), így az egymástól `link`-nél közelebbi pontok egy csoportba kerülnek. A szerkezet
+    (falak, födém, padló és minden, ami hozzájuk ér) egy nagy összefüggő csoport; a `min_pts`-nél kevesebb
+    pontból álló, sehová nem kapcsolódó csoportok a lebegő pontok.
+
+    Visszaad: (megtartandó maszk, statisztika dict).
+    """
+    p = progress or (lambda f, m: None)
+    n = len(xyz)
+    if n == 0 or link <= 0:
+        return np.ones(n, bool), {"removed": 0, "groups": 0, "removed_groups": 0, "largest": n}
+    mn = xyz.min(axis=0)
+    dims = (np.floor((xyz.max(axis=0) - mn) / link).astype(np.int64) + 3)   # +1 szegély mindkét oldalon
+    if float(dims[0]) * float(dims[1]) * float(dims[2]) >= 9e18:
+        raise ValueError("Túl kicsi kapcsolódási távolság ehhez a kiterjedéshez.")
+
+    p(0.05, "Tisztítás: rácskockák kiosztása…")
+    key = np.floor((xyz[:, 0] - mn[0]) / link).astype(np.int64) + 1
+    for ax in (1, 2):
+        key *= dims[ax]
+        key += np.floor((xyz[:, ax] - mn[ax]) / link).astype(np.int64) + 1
+    p(0.15, "Tisztítás: foglalt kockák rendezése…")
+    vox, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
+    del key
+    inv = inv.astype(np.int32 if len(vox) < 2**31 else np.int64, copy=False)
+    m = len(vox)
+
+    # a 26 szomszédból elég a 13 "előre" irány: minden kapcsolatot egyszer találunk meg
+    offs = [(dx, dy, dz) for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1)
+            if (dx, dy, dz) > (0, 0, 0)]
+    stride = np.array([dims[1] * dims[2], dims[2], 1], dtype=np.int64)
+    lab = np.arange(m, dtype=np.int64)
+    for k, o in enumerate(offs):
+        p(0.25 + 0.6 * k / len(offs), f"Tisztítás: összefüggő részek keresése ({k + 1}/{len(offs)})…")
+        nb = vox + int(np.dot(o, stride))           # a szegély miatt nem csordul át a rács szélén
+        j = np.searchsorted(vox, nb)
+        j[j == m] = 0
+        hit = np.flatnonzero(vox[j] == nb)
+        if not len(hit):
+            continue
+        a, b = lab[hit], lab[j[hit]]
+        diff = a != b
+        if not diff.any():
+            continue
+        a, b = a[diff], b[diff]
+        # csak az aktuális csoportcímkék között egyesítünk → kevés él, kevés memória
+        g = coo_matrix((np.ones(len(a), np.int8), (a, b)), shape=(m, m)).tocsr()
+        _, comp = connected_components(g, directed=False)
+        lab = comp[lab]
+        del g, a, b, nb, j, hit
+    p(0.9, "Tisztítás: csoportok mérete…")
+    _, lab = np.unique(lab, return_inverse=True)
+    size = np.bincount(lab, weights=cnt).astype(np.int64)
+    keep_group = size >= max(1, int(min_pts))
+    keep_group[np.argmax(size)] = True              # a legnagyobb rész (a szerkezet) mindig marad
+    keep = keep_group[lab][inv]
+    removed = int(n - keep.sum())
+    return keep, {"removed": removed, "groups": int(len(size)),
+                  "removed_groups": int((~keep_group).sum()), "largest": int(size.max())}
+
+
+def remove_floating(pc: PointCloud, link: float, min_pts: int, progress: ProgressCb = None):
+    keep, st = find_floating(pc.xyz, link, min_pts, progress)
+    return (pc if st["removed"] == 0 else pc.subset(np.flatnonzero(keep))), st
 
 
 # --------------------------------------------------------------------------- export

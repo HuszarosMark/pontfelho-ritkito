@@ -13,6 +13,9 @@ def selftest(src: str, outdir: str) -> None:
         s = core.estimate_spacing(pc.xyz)
         r = core.voxel_downsample(pc, s * 3)
         log.write(f"loaded {len(pc)} spacing_mm {s * 1000:.3f} reduced {len(r)}\n")
+        link, mp = core.default_clean_params(len(pc), s)
+        c, st = core.remove_floating(pc, link, mp)
+        log.write(f"clean {len(c)} removed {st['removed']} groups {st['removed_groups']}\n")
         for ext in (".e57", ".las", ".laz", ".pts", ".ply"):
             f = os.path.join(outdir, "selftest" + ext)
             core.export_cloud(r, f)

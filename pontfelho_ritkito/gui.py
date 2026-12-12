@@ -110,6 +110,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"Pontfelhő Ritkító {__version__}")
         self.resize(1180, 800)
         self.cloud: core.PointCloud | None = None
+        self.cloud_raw: core.PointCloud | None = None   # tisztítás előtti felhő (visszaállításhoz)
         self.info: core.CloudInfo | None = None
         self.spacing = 0.0
         self.reduced: core.PointCloud | None = None
@@ -242,8 +243,51 @@ class MainWindow(QMainWindow):
         self.lbl_info.setTextInteractionFlags(Qt.TextSelectableByMouse)
         c1.addWidget(self.lbl_info)
 
-        # 2. sűrűség + megtekintés
-        c2 = self._card(left, "2", "Új pontsűrűség")
+        # 2. tisztítás: lebegő pontok
+        cc = self._card(left, "2", "Tisztítás – lebegő pontok (nem kötelező)")
+        cc.addWidget(self._muted(
+            "Törli a falhoz, plafonhoz, padlóhoz nem kapcsolódó, levegőben lebegő pontokat és pontcsoportokat "
+            "(por, zaj, mozgó emberek/tárgyak nyomai). Ami bármin keresztül a szerkezethez ér, megmarad."))
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Kapcsolódási távolság"))
+        self.clean_link = QDoubleSpinBox()
+        self.clean_link.setDecimals(1)
+        self.clean_link.setRange(0.5, 200)
+        self.clean_link.setValue(10.0)
+        self.clean_link.setSuffix(" cm")
+        self.clean_link.setToolTip("Az ennél közelebbi pontok összetartoznak. Nagyobb érték: kevesebb valódi "
+                                   "vékony elem (kábel, cső) szakad le, de a felülethez nagyon közeli zaj megmarad.")
+        r.addWidget(self.clean_link)
+        r.addSpacing(12)
+        r.addWidget(QLabel("Legkisebb önálló csoport"))
+        self.clean_min = QSpinBox()
+        self.clean_min.setRange(1, 2_000_000_000)
+        self.clean_min.setSingleStep(1000)
+        self.clean_min.setValue(1000)
+        self.clean_min.setSuffix(" pont")
+        self.clean_min.setGroupSeparatorShown(True)
+        self.clean_min.setToolTip("A szerkezethez nem kapcsolódó csoport csak akkor marad meg, ha legalább "
+                                  "ennyi pontból áll. Beolvasáskor a program javasol értéket (a felhő 0,5%-a).")
+        r.addWidget(self.clean_min)
+        r.addStretch(1)
+        cc.addLayout(r)
+        r = QHBoxLayout()
+        self.b_clean = QPushButton("Lebegő pontok törlése")
+        self.b_clean.setEnabled(False)
+        self.b_clean.clicked.connect(self.clean_floating)
+        self.b_unclean = QPushButton("Visszaállítás")
+        self.b_unclean.setToolTip("A tisztítás előtti felhő visszaállítása.")
+        self.b_unclean.setEnabled(False)
+        self.b_unclean.clicked.connect(self.undo_clean)
+        r.addWidget(self.b_clean)
+        r.addWidget(self.b_unclean)
+        r.addStretch(1)
+        cc.addLayout(r)
+        self.lbl_clean = self._muted("Beolvasás után használható. A ritkítás és az export a tisztított felhőből dolgozik.")
+        cc.addWidget(self.lbl_clean)
+
+        # 3. sűrűség + megtekintés
+        c2 = self._card(left, "3", "Új pontsűrűség")
         r = QHBoxLayout()
         r.addWidget(QLabel("Rácsméret"))
         self.slider = QSlider(Qt.Horizontal)
@@ -280,7 +324,7 @@ class MainWindow(QMainWindow):
                                  "A program bezárásakor bezárul."))
 
         # 3. exportálás
-        c3 = self._card(left, "3", "Exportálás")
+        c3 = self._card(left, "4", "Exportálás")
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
         c3.addWidget(self.tabs)
@@ -408,6 +452,8 @@ class MainWindow(QMainWindow):
         for b in (self.b_load, self.b_save, self.b_stl, self.b_view):
             b.setEnabled(not on and (b is self.b_load or self.cloud is not None))
         self.slider.setEnabled(not on and self.cloud is not None)
+        self.b_clean.setEnabled(not on and self.cloud is not None)
+        self.b_unclean.setEnabled(not on and self.cloud_raw is not None)
         self.spin_mm.setEnabled(not on and self.cloud is not None)
 
     def run(self, fn, *args, done=None, **kwargs):
@@ -490,7 +536,12 @@ class MainWindow(QMainWindow):
 
     def loaded(self, res):
         self.cloud, self.spacing = res
+        self.cloud_raw = None
         self.reduced, self.reduced_voxel = None, -1
+        link, mp = core.default_clean_params(len(self.cloud), self.spacing)
+        self.clean_link.setValue(link * 100)
+        self.clean_min.setValue(mp)
+        self.lbl_clean.setText("Nincs tisztítva. A javasolt beállítások a felhő méretéből és sűrűségéből számolva.")
         pc = self.cloud
         ext = pc.xyz.max(axis=0) - pc.xyz.min(axis=0)
         s_mm = self.spacing * 1000
@@ -521,6 +572,49 @@ class MainWindow(QMainWindow):
         self.show_original()
         self.busy(False)
         self.bar.setValue(1000)
+
+    # ------------------------------------------------------------------ tisztítás
+    def clean_floating(self):
+        if self.cloud is None:
+            return
+        src = self.cloud_raw if self.cloud_raw is not None else self.cloud   # mindig az eredetiből
+        link, mp = self.clean_link.value() / 100.0, self.clean_min.value()
+
+        def job(progress):
+            return core.remove_floating(src, link, mp, progress)
+
+        def done(res):
+            cleaned, st = res
+            self.cloud_raw = src
+            self.cloud = cleaned
+            self.reduced, self.reduced_voxel = None, -1
+            n0, rem = len(src), st["removed"]
+            self.t_points.setText(fmt_n(len(cleaned)))
+            txt = (f"Törölve: <b>{fmt_n(rem)}</b> pont ({100 * rem / max(1, n0):.2f}%), "
+                   f"{fmt_n(st['removed_groups'])} lebegő csoport. Megmaradt: {fmt_n(len(cleaned))} pont.")
+            self.lbl_clean.setText(txt + " Nézd meg a böngészőben, és ha túl sok/kevés tűnt el, "
+                                         "állíts a beállításokon és futtasd újra.")
+            self.msg(f"Tisztítás ({link * 100:.1f} cm, min. {mp} pont): {fmt_n(rem)} lebegő pont törölve, "
+                     f"{fmt_n(st['removed_groups'])} csoport")
+            self.set_status("Tisztítva. A ritkítás és az export már a tisztított felhőből dolgozik.")
+            self.b_unclean.setEnabled(True)
+            self.bar.setValue(1000)
+            if not self.is_original():
+                self.preview()
+
+        self.run(job, done=done)
+
+    def undo_clean(self):
+        if self.cloud_raw is None:
+            return
+        self.cloud, self.cloud_raw = self.cloud_raw, None
+        self.reduced, self.reduced_voxel = None, -1
+        self.t_points.setText(fmt_n(len(self.cloud)))
+        self.lbl_clean.setText("Visszaállítva a tisztítás előtti felhőre.")
+        self.msg("Tisztítás visszavonva.")
+        self.b_unclean.setEnabled(False)
+        if not self.is_original():
+            self.preview()
 
     # ------------------------------------------------------------------ sűrűség
     def slider_moved(self, v):
@@ -709,7 +803,7 @@ class MainWindow(QMainWindow):
     def view_reduced(self):
         if self.cloud is None:
             return
-        key = (self.in_path.text().strip(), round(self.voxel_m(), 9))
+        key = (self.in_path.text().strip(), round(self.voxel_m(), 9), id(self.cloud), len(self.cloud))  # tisztítás után új
         if key == self._preview_key and self._preview_dir and core.is_potree_view(self._preview_dir):
             if self._preview_proc is not None and self._preview_proc.poll() is None:
                 self._preview_proc.kill()
