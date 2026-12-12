@@ -8,7 +8,10 @@ Egyszerű Windows-program pontfelhők (elsősorban **Leica LGSX**) ritkításár
 
 1. **Beolvas**: LGSX, LGS, E57, LAS/LAZ, PTS, PTX, PLY, RCS, XYZ/TXT/CSV, PCD …
 2. **Felismeri a jelenlegi sűrűséget**: átlagos pontköz (mm) és pont/m².
-3. **Lebegő pontok törlése** (nem kötelező, a ritkítás előtt): törli a falhoz, plafonhoz, padlóhoz nem kapcsolódó, levegőben lebegő pontokat és csoportokat (por, zaj, mozgó emberek/tárgyak nyomai). Kockarácson keresi az összefüggő részeket, ezért nagy felhőn is gyors (szimulált 28 millió pontos csarnokon kb. 6 mp). Ami bármin keresztül a szerkezethez ér, megmarad; a nem kapcsolódó részből csak a nagy (alapból a felhő ≥ 0,5%-a) marad. Állítható: kapcsolódási távolság (alap 10 cm), legkisebb önálló csoport. Visszavonható.
+3. **Tisztítás** (nem kötelező, a ritkítás előtt, visszavonható), két külön kapcsolható móddal:
+   - **Lebegő pontok törlése**: a falhoz, plafonhoz, padlóhoz nem kapcsolódó, levegőben lebegő pontok és csoportok (por, zaj, mozgó emberek/tárgyak nyomai). Kockarácson keresi az összefüggő részeket; ami bármin keresztül a szerkezethez ér, megmarad. Állítható: kapcsolódási távolság (alap 10 cm), legkisebb önálló csoport (alap a felhő 0,5%-a).
+   - **Ritka területek törlése**: ahol a helyi pontsűrűség a felhő jellemző (medián) sűrűségének egy százaléka alatt van (zajfátyol, szóródás). Állítható: küszöb (alap 10%), környezetméret (alap automatikus, kb. 200 pont/környezet). A szkennertől távoli részek és a vékony elemek (kábel, cső) természetesen ritkábbak, ezért kis küszöbbel érdemes kezdeni.
+   A két mód egymástól függetlenül, az eredeti felhőn dönt. Szimulált 28 millió pontos csarnokon a kettő együtt kb. 20 mp.
 4. **Csúszkán** (vagy mm-ben) beállítod a ritkító rács méretét. Látod, hány pont marad, és mennyi lett a ténylegesen mért új pontköz.
 5. **Menti** a ritkított felhőt: **E57**, LAS 1.4, LAZ, PTS, PLY, XYZ, **CSV (NX pontok, mm)** formátumba, vagy **Potree webes nézetként** (böngészőben nézhető mappa). A színt és az intenzitást megtartja, a koordináták pontosak maradnak (geodéziai koordinátáknál is).
 6. **STL háló megadott pontossággal**: csak a megengedett eltérést kell megadni mm-ben. A program ebből és a mért pontsűrűségből állítja be a mintavételt, a felület részletességét és a háromszögszámot. Nagy felhőt csempékre bontva hálóz, a végén megméri, hogy a pontok 95%-a a tűrésen belül van-e, és az eredményt kiírja. Kérésre origóba tolja a modellt, és méterről mm-re skálázza.
@@ -56,7 +59,7 @@ Követelmények: Python 3.12, .NET 8 SDK, Inno Setup 6.
 .\build.ps1
 ```
 
-Eredmény: `dist\PontfelhoRitkito-Setup-1.5.0.exe`.
+Eredmény: `dist\PontfelhoRitkito-Setup-1.6.0.exe`.
 
 Felépítés:
 

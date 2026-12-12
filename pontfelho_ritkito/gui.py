@@ -244,11 +244,47 @@ class MainWindow(QMainWindow):
         c1.addWidget(self.lbl_info)
 
         # 2. tisztítás: lebegő pontok
-        cc = self._card(left, "2", "Tisztítás – lebegő pontok (nem kötelező)")
-        cc.addWidget(self._muted(
-            "Törli a falhoz, plafonhoz, padlóhoz nem kapcsolódó, levegőben lebegő pontokat és pontcsoportokat "
-            "(por, zaj, mozgó emberek/tárgyak nyomai). Ami bármin keresztül a szerkezethez ér, megmarad."))
+        cc = self._card(left, "2", "Tisztítás (nem kötelező)")
+        self.chk_sparse = QCheckBox("Ritka területek törlése – ahol a pontsűrűség jóval kisebb a jellemzőnél")
+        self.chk_sparse.setToolTip("Zajfátyol, üvegen/tükrön át mért pontok, a szélek ritka szóródása. Vigyázat: "
+                                   "a szkennertől távoli részek természetesen ritkábbak – kis küszöbbel kezdd.")
+        cc.addWidget(self.chk_sparse)
         r = QHBoxLayout()
+        r.addSpacing(22)
+        r.addWidget(QLabel("Küszöb"))
+        self.sparse_frac = QSlider(Qt.Horizontal)
+        self.sparse_frac.setRange(1, 90)
+        self.sparse_frac.setValue(10)
+        self.sparse_frac.setMaximumWidth(220)
+        self.sparse_frac.setToolTip("Az a pont törlődik, amelynek környezetében a pontsűrűség kisebb, mint a "
+                                    "felhő jellemző (medián) sűrűségének ennyi százaléka.")
+        self.lbl_sparse_frac = QLabel()
+        self.sparse_frac.valueChanged.connect(
+            lambda v: self.lbl_sparse_frac.setText(f"a jellemző sűrűség {v}%-a alatt"))
+        self.sparse_frac.valueChanged.emit(self.sparse_frac.value())
+        r.addWidget(self.sparse_frac)
+        r.addWidget(self.lbl_sparse_frac)
+        r.addSpacing(12)
+        r.addWidget(QLabel("Környezet"))
+        self.sparse_cell = QDoubleSpinBox()
+        self.sparse_cell.setDecimals(1)
+        self.sparse_cell.setRange(0, 500)
+        self.sparse_cell.setValue(0)
+        self.sparse_cell.setSuffix(" cm")
+        self.sparse_cell.setSpecialValueText("automatikus")
+        self.sparse_cell.setToolTip("Mekkora területen méri a sűrűséget (rácskocka; a vizsgált környezet ennek "
+                                    "kb. háromszorosa). Automatikus: kb. 200 pont jut egy pont környezetére.")
+        r.addWidget(self.sparse_cell)
+        r.addStretch(1)
+        cc.addLayout(r)
+        self.chk_floating = QCheckBox("Lebegő pontok törlése – a falhoz, plafonhoz, padlóhoz nem kapcsolódó "
+                                      "pontok és csoportok")
+        self.chk_floating.setChecked(True)
+        self.chk_floating.setToolTip("Por, zaj, mozgó emberek/tárgyak nyomai. Ami bármin keresztül a "
+                                     "szerkezethez ér, megmarad.")
+        cc.addWidget(self.chk_floating)
+        r = QHBoxLayout()
+        r.addSpacing(22)
         r.addWidget(QLabel("Kapcsolódási távolság"))
         self.clean_link = QDoubleSpinBox()
         self.clean_link.setDecimals(1)
@@ -272,7 +308,7 @@ class MainWindow(QMainWindow):
         r.addStretch(1)
         cc.addLayout(r)
         r = QHBoxLayout()
-        self.b_clean = QPushButton("Lebegő pontok törlése")
+        self.b_clean = QPushButton("Tisztítás")
         self.b_clean.setEnabled(False)
         self.b_clean.clicked.connect(self.clean_floating)
         self.b_unclean = QPushButton("Visszaállítás")
@@ -283,7 +319,8 @@ class MainWindow(QMainWindow):
         r.addWidget(self.b_unclean)
         r.addStretch(1)
         cc.addLayout(r)
-        self.lbl_clean = self._muted("Beolvasás után használható. A ritkítás és az export a tisztított felhőből dolgozik.")
+        self.lbl_clean = self._muted("Beolvasás után használható. Előbb a ritka területek, aztán a lebegő pontok "
+                                     "törlődnek. A ritkítás és az export a tisztított felhőből dolgozik.")
         cc.addWidget(self.lbl_clean)
 
         # 3. sűrűség + megtekintés
@@ -577,11 +614,15 @@ class MainWindow(QMainWindow):
     def clean_floating(self):
         if self.cloud is None:
             return
+        if not (self.chk_floating.isChecked() or self.chk_sparse.isChecked()):
+            QMessageBox.information(self, "Tisztítás", "Jelölj be legalább egy tisztítási módot.")
+            return
         src = self.cloud_raw if self.cloud_raw is not None else self.cloud   # mindig az eredetiből
-        link, mp = self.clean_link.value() / 100.0, self.clean_min.value()
+        flo = (self.clean_link.value() / 100.0, self.clean_min.value()) if self.chk_floating.isChecked() else None
+        spa = (self.sparse_cell.value() / 100.0, self.sparse_frac.value() / 100.0) if self.chk_sparse.isChecked() else None
 
         def job(progress):
-            return core.remove_floating(src, link, mp, progress)
+            return core.clean_cloud(src, floating=flo, sparse=spa, progress=progress)
 
         def done(res):
             cleaned, st = res
@@ -590,12 +631,17 @@ class MainWindow(QMainWindow):
             self.reduced, self.reduced_voxel = None, -1
             n0, rem = len(src), st["removed"]
             self.t_points.setText(fmt_n(len(cleaned)))
-            txt = (f"Törölve: <b>{fmt_n(rem)}</b> pont ({100 * rem / max(1, n0):.2f}%), "
-                   f"{fmt_n(st['removed_groups'])} lebegő csoport. Megmaradt: {fmt_n(len(cleaned))} pont.")
-            self.lbl_clean.setText(txt + " Nézd meg a böngészőben, és ha túl sok/kevés tűnt el, "
-                                         "állíts a beállításokon és futtasd újra.")
-            self.msg(f"Tisztítás ({link * 100:.1f} cm, min. {mp} pont): {fmt_n(rem)} lebegő pont törölve, "
-                     f"{fmt_n(st['removed_groups'])} csoport")
+            parts = []
+            if spa:
+                parts.append(f"ritka területek: {fmt_n(st['sparse'])} pont "
+                             f"(környezet {st['cell'] * 100:.1f} cm, küszöb {spa[1] * 100:.0f}%)")
+            if flo:
+                parts.append(f"lebegő: {fmt_n(st['floating'])} pont, {fmt_n(st['removed_groups'])} csoport")
+            self.lbl_clean.setText(
+                f"Törölve: <b>{fmt_n(rem)}</b> pont ({100 * rem / max(1, n0):.2f}%) – " + "; ".join(parts) +
+                f". Megmaradt: {fmt_n(len(cleaned))} pont. Nézd meg a böngészőben; ha túl sok/kevés tűnt el, "
+                "állíts a beállításokon és futtasd újra (mindig az eredetiből indul).")
+            self.msg("Tisztítás: " + "; ".join(parts))
             self.set_status("Tisztítva. A ritkítás és az export már a tisztított felhőből dolgozik.")
             self.b_unclean.setEnabled(True)
             self.bar.setValue(1000)

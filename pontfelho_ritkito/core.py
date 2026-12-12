@@ -397,6 +397,113 @@ def find_floating(xyz: np.ndarray, link: float, min_pts: int, progress: Progress
                   "removed_groups": int((~keep_group).sum()), "largest": int(size.max())}
 
 
+SPARSE_TARGET = 200   # ennyi pont legyen egy átlagos pont környezetében (stabil sűrűségbecslés)
+
+
+def default_sparse_params(spacing: float) -> tuple[float, float]:
+    """Javasolt környezetméret (0 = automatikus) és küszöb (a jellemző sűrűség hányada)."""
+    return 0.0, 0.10
+
+
+def _local_counts(xyz: np.ndarray, cell: float, p=None, lo=0.0, hi=1.0):
+    """Pontonként: hány pont van a pont körüli 3×3×3 rácskockában. Visszaad: (kockánkénti érték,
+    pont→kocka index, kockánkénti pontszám)."""
+    p = p or (lambda f, m: None)
+    mn = xyz.min(axis=0)
+    dims = (np.floor((xyz.max(axis=0) - mn) / cell).astype(np.int64) + 3)
+    if float(dims[0]) * float(dims[1]) * float(dims[2]) >= 9e18:
+        raise ValueError("Túl kicsi környezetméret ehhez a kiterjedéshez.")
+    key = np.floor((xyz[:, 0] - mn[0]) / cell).astype(np.int64) + 1
+    for ax in (1, 2):
+        key *= dims[ax]
+        key += np.floor((xyz[:, ax] - mn[ax]) / cell).astype(np.int64) + 1
+    p(lo + 0.1 * (hi - lo), "Ritka területek: foglalt kockák rendezése…")
+    vox, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
+    del key
+    inv = inv.astype(np.int32 if len(vox) < 2**31 else np.int64, copy=False)
+    m = len(vox)
+    stride = np.array([dims[1] * dims[2], dims[2], 1], dtype=np.int64)
+    local = np.zeros(m, np.int64)
+    offs = [(dx, dy, dz) for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1)]
+    for k, o in enumerate(offs):
+        p(lo + (0.2 + 0.8 * k / len(offs)) * (hi - lo), f"Ritka területek: helyi sűrűség ({k + 1}/{len(offs)})…")
+        nb = vox + int(np.dot(o, stride))
+        j = np.searchsorted(vox, nb)
+        j[j == m] = 0
+        hit = vox[j] == nb
+        local[hit] += cnt[j[hit]]
+    return local, inv, cnt
+
+
+def _weighted_median(local, cnt) -> int:
+    order = np.argsort(local)
+    cum = np.cumsum(cnt[order])
+    return int(local[order[min(len(order) - 1, np.searchsorted(cum, cum[-1] / 2))]])
+
+
+def auto_sparse_cell(xyz: np.ndarray, seed: int = 0) -> float:
+    """Olyan kockaméret, amellyel egy átlagos pont környezetében kb. SPARSE_TARGET pont van."""
+    n = len(xyz)
+    rng = np.random.default_rng(seed)
+    sub = xyz if n <= 2_000_000 else xyz[rng.choice(n, 2_000_000, replace=False)]
+    scale = n / len(sub)                 # a részminta pontszámát a teljesre vetítjük
+    ext = float(np.max(sub.max(axis=0) - sub.min(axis=0)))
+    cell = max(ext / 500.0, 0.005)
+    for _ in range(4):
+        local, _, cnt = _local_counts(sub, cell)
+        med = _weighted_median(local, cnt) * scale
+        f = np.sqrt(SPARSE_TARGET / max(med, 1.0))     # felületen a darabszám ~ méret²
+        cell = float(np.clip(cell * np.clip(f, 0.25, 4.0), 0.005, 2.0))
+        if 0.8 < f < 1.25:
+            break
+    return cell
+
+
+def find_sparse(xyz: np.ndarray, cell: float, frac: float, progress: ProgressCb = None):
+    """Ritka területek keresése: ahol a helyi pontsűrűség a jellemző sűrűség `frac`-szorosánál kisebb.
+
+    A helyi sűrűség: hány pont van a pont körüli 3×3×3 kockában (`cell` élhosszú kockák, tehát kb.
+    3·cell oldalú környezet; cell ≤ 0 esetén automatikus). A jellemző sűrűség ennek a mediánja.
+    Visszaad: (megtartandó maszk, statisztika dict).
+    """
+    p = progress or (lambda f, m: None)
+    n = len(xyz)
+    if n == 0 or frac <= 0:
+        return np.ones(n, bool), {"removed": 0, "median": 0, "limit": 0, "cell": cell}
+    if cell <= 0:
+        p(0.02, "Ritka területek: környezetméret megválasztása…")
+        cell = auto_sparse_cell(xyz)
+    local, inv, cnt = _local_counts(xyz, cell, p, 0.1, 0.9)
+    p(0.92, "Ritka területek: küszöb…")
+    median = _weighted_median(local, cnt)
+    limit = frac * median
+    keep = (local >= limit)[inv]
+    return keep, {"removed": int(n - keep.sum()), "median": median, "limit": float(limit), "cell": float(cell)}
+
+
+def clean_cloud(pc: PointCloud, floating: Optional[tuple] = None, sparse: Optional[tuple] = None,
+                progress: ProgressCb = None):
+    """Tisztítás: ritka területek (cell, frac) és lebegő pontok (link, min_pts) törlése.
+
+    Mindkét szűrés az eredeti felhőn dönt, és a végén a két törlés uniója kerül ki. Így a ritkaság-szűrés
+    által elvékonyított kábel miatt a rajta lógó lámpa nem válik "lebegővé" (nincs láncreakció)."""
+    p = progress or (lambda f, m: None)
+    st = {"sparse": 0, "floating": 0, "removed_groups": 0, "median": 0, "cell": 0.0}
+    keep = np.ones(len(pc), bool)
+    if sparse:
+        k1, s1 = find_sparse(pc.xyz, sparse[0], sparse[1], lambda f, m: p(f * (0.5 if floating else 1.0), m))
+        st["sparse"], st["median"], st["cell"] = s1["removed"], s1["median"], s1["cell"]
+        keep &= k1
+    if floating:
+        k2, s2 = find_floating(pc.xyz, floating[0], floating[1],
+                               lambda f, m: p((0.5 + 0.5 * f) if sparse else f, m))
+        st["removed_groups"] = s2["removed_groups"]
+        st["floating"] = int((~k2 & keep).sum())        # amit a ritkaság-szűrés még nem vitt
+        keep &= k2
+    st["removed"] = int(len(pc) - keep.sum())
+    return (pc if st["removed"] == 0 else pc.subset(np.flatnonzero(keep))), st
+
+
 def remove_floating(pc: PointCloud, link: float, min_pts: int, progress: ProgressCb = None):
     keep, st = find_floating(pc.xyz, link, min_pts, progress)
     return (pc if st["removed"] == 0 else pc.subset(np.flatnonzero(keep))), st
