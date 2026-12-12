@@ -1,6 +1,6 @@
 ; Inno Setup telepítő – Pontfelhő Ritkító
 #define AppName "Pontfelhő Ritkító"
-#define AppVersion "1.4.5"
+#define AppVersion "1.4.6"
 #define AppExe "PontfelhoRitkito.exe"
 
 [Setup]

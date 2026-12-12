@@ -83,11 +83,15 @@
 				<input type="number" id="pr_budget_n" min="0.5" max="30" step="0.5"> M
 			</div>
 			<div id="pr_stat" class="note"></div>
+			<div id="pr_gpu" class="note"></div>
 			<label>Pontméret: <span id="pr_size_v"></span></label>
 			<input type="range" id="pr_size" min="0.1" max="5" step="0.05">
 			<label>Max. pontméret: <span id="pr_max_v"></span> képpont</label>
 			<input type="range" id="pr_max" min="2" max="50" step="1"
 			       title="A kamerához közeli vagy magányos (zaj)pontok adaptív módban nagy, elmosódott foltokká nőhetnek – ez korlátozza a méretüket">
+			<label>Közeli vágás: <span id="pr_near_v"></span></label>
+			<input type="range" id="pr_near" min="0" max="5" step="0.1"
+			       title="A kamerához ennél közelebbi pontok nem látszanak – a közvetlenül a kamera előtti tárgyak és zajpontok ne takarják el a képet">
 			<label>Méretezés:</label>
 			<div class="modes">
 				<label><input type="radio" name="pr_mode" value="adaptive"> Adaptív</label>
@@ -157,6 +161,14 @@
 	<script>
 		if (location.protocol.startsWith("http")) document.getElementById("hint").remove();
 
+		// kétvideókártyás gépen (laptop) a nagy teljesítményű, dedikált kártyát kérjük a WebGL-hez
+		(function () {
+			const orig = HTMLCanvasElement.prototype.getContext;
+			HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+				if (/webgl/i.test(type)) attrs = Object.assign({}, attrs, { powerPreference: "high-performance" });
+				return orig.call(this, type, attrs);
+			};
+		})();
 		window.viewer = new Potree.Viewer(document.getElementById("potree_render_area"));
 		viewer.setEDLEnabled(true);
 		viewer.setFOV(60);
@@ -213,6 +225,50 @@
 			loader.__emptyFix = true;
 		}
 
+		// Potree 1.8: a látható csomópontok táblázata (adaptív pontméret) csak 2048 elemű. Nagy pontkeretnél
+		// ennél több csomópont látszik → a renderelő "offset is out of bounds" hibával leáll. Megnöveljük.
+		(function () {
+			let VN = 16384;
+			try { VN = Math.min(VN, viewer.renderer.getContext().getParameter(0x0D33)); } catch (e) { /* MAX_TEXTURE_SIZE */ }
+			const P = Potree.PointCloudMaterial.prototype, origSrc = P.updateShaderSource;
+			P.updateShaderSource = function () {
+				origSrc.apply(this, arguments);
+				this.vertexShader = this.vertexShader.split("/ 2048.0").join(`/ ${VN}.0`);
+				const old = this.visibleNodesTexture;
+				if (old && old.image && old.image.width !== VN) {
+					const t = Potree.Utils.generateDataTexture(VN, 1, { r: 1, g: 1, b: 1 });
+					t.minFilter = old.minFilter; t.magFilter = old.magFilter;
+					this.visibleNodesTexture = t;
+					if (this.uniforms && this.uniforms.visibleNodes) this.uniforms.visibleNodes.value = t;
+				}
+			};
+			const O = Potree.PointCloudOctree && Potree.PointCloudOctree.prototype;
+			if (O && O.computeVisibilityTextureData) {
+				const origVis = O.computeVisibilityTextureData;
+				O.computeVisibilityTextureData = function () {
+					const r = origVis.apply(this, arguments);
+					if (r && r.data && r.data.length > VN * 4) r.data = r.data.subarray(0, VN * 4);   // végső védelem
+					return r;
+				};
+			}
+		})();
+
+		// közeli vágás: a kamerához ennél közelebbi pontok nem látszanak (repülésnél a közvetlenül
+		// a kamera előtt elhaladó tárgyak/zajpontok így nem takarják el a képet nagy foltként)
+		window.prNearClip = 0;
+		(function () {
+			const upd = viewer.update.bind(viewer);
+			viewer.update = function () {
+				const r = upd.apply(this, arguments);
+				const c = viewer.scene.getActiveCamera();
+				if (window.prNearClip > 0 && c && c.isPerspectiveCamera && c.near < window.prNearClip) {
+					c.near = window.prNearClip;
+					c.updateProjectionMatrix();
+				}
+				return r;
+			};
+		})();
+
 		Potree.loadPointCloud("./pointcloud/metadata.json", "{{TITLE}}", e => {
 			const pc = e.pointcloud;
 			viewer.scene.addPointCloud(pc);
@@ -240,6 +296,10 @@
 			const showMax = () => { $mx.val(getMaxSize(m)); $mxv.text(Math.round(getMaxSize(m))); };
 			$mx.on("input", () => { setMaxSize(m, parseFloat($mx.val())); showMax(); });
 			showMax();
+			const $nr = $("#pr_near"), $nrv = $("#pr_near_v");
+			const showNear = () => { $nr.val(window.prNearClip); $nrv.text(window.prNearClip > 0 ? window.prNearClip.toFixed(1).replace(".", ",") + " m" : "ki"); };
+			$nr.on("input", () => { window.prNearClip = parseFloat($nr.val()); showNear(); });
+			showNear();
 			const $b = $("#pr_budget"), $bn = $("#pr_budget_n"), $s = $("#pr_size"), $sv = $("#pr_size_v");
 			const showBudget = () => {
 				const mil = Potree.pointBudget / 1e6;
@@ -263,13 +323,20 @@
 			$("#pr_reset").on("click", () => {
 				viewer.setPointBudget(DEF.budget);
 				m.size = DEF.size; m.pointSizeType = Potree.PointSizeType.ADAPTIVE;
-				setMaxSize(m, DEF.maxSize);
-				showSize(); showMode(); showMax();
+				setMaxSize(m, DEF.maxSize); window.prNearClip = 0;
+				showSize(); showMode(); showMax(); showNear();
 			});
 			$("#pr_panel, #vid_panel").on("keydown keyup keypress", e => e.stopPropagation());  // gépelés ne mozgassa a kamerát
 			$("#vid_toggle").on("click", () => $("#vid_panel").toggleClass("closed"));
 			PontfelhoVideo.init(viewer);
 			$("#pr_toggle").on("click", () => $("#pr_panel").toggleClass("closed"));
+			try {   // melyik videokártyán fut a nézet
+				const gl = viewer.renderer.getContext(), ext = gl.getExtension("WEBGL_debug_renderer_info");
+				let gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "";
+				gpu = gpu.replace(/^ANGLE \((.*)\)$/, "$1").replace(/\s*\(0x[0-9a-f]+\)/i, "").replace(/\s*,?\s*(?:Direct3D|D3D|OpenGL|Vulkan|vs_\d).*$/i, "");
+				const parts = gpu.split(", "); gpu = parts.length > 1 ? parts.slice(1).join(", ") : gpu;
+				if (gpu) $("#pr_gpu").text("Videokártya: " + gpu);
+			} catch (e) { /* nem kritikus */ }
 			viewer.addEventListener("point_budget_changed", showBudget);  // a bal oldali csúszkával szinkronban
 			m.addEventListener?.("point_size_changed", showSize);
 			setInterval(() => { if (document.activeElement !== $s[0]) showSize(); showMode(); }, 1000);

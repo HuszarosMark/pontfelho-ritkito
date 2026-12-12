@@ -39,7 +39,7 @@ internal static class Program
         Console.WriteLine("Csak ezen a gépen érhető el. Bezáráshoz zárd be ezt az ablakot.");
         Console.WriteLine("PORT " + port);
         if (!noBrowser)
-            Process.Start(new ProcessStartInfo(prefix + "index.html") { UseShellExecute = true });
+            OpenBrowser(prefix + "index.html", args.Contains("--default-browser"));
 
         while (listener.IsListening)
         {
@@ -48,6 +48,56 @@ internal static class Program
             ThreadPool.QueueUserWorkItem(_ => Serve(ctx, root));
         }
         return 0;
+    }
+
+    // Chrome/Edge saját profillal, a dedikált (nagy teljesítményű) videokártyát kérve. A saját profil azért kell,
+    // mert ha a böngésző már fut, az új ablak a futó példány beállításait örökölné és a kapcsolót figyelmen kívül hagyná.
+    private static void OpenBrowser(string url, bool plain)
+    {
+        string? exe = plain ? null : FindBrowser();
+        if (exe != null)
+        {
+            try
+            {
+                string name = Path.GetFileNameWithoutExtension(exe).ToLowerInvariant();
+                string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                              "PontfelhoRitkito", "bongeszo-" + name);
+                Directory.CreateDirectory(profile);
+                var psi = new ProcessStartInfo(exe) { UseShellExecute = false };
+                foreach (string a in new[] { "--user-data-dir=" + profile, "--force_high_performance_gpu",
+                                             "--no-first-run", "--no-default-browser-check", "--new-window", url })
+                    psi.ArgumentList.Add(a);
+                Process.Start(psi);
+                Console.WriteLine("Böngésző: " + exe + " (dedikált videokártya kérve)");
+                return;
+            }
+            catch (Exception e) { Console.WriteLine("A böngésző nem indítható közvetlenül: " + e.Message); }
+        }
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    }
+
+    private static string? FindBrowser()
+    {
+        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string[] chrome = { Path.Combine(pf, @"Google\Chrome\Application\chrome.exe"),
+                            Path.Combine(pf86, @"Google\Chrome\Application\chrome.exe"),
+                            Path.Combine(local, @"Google\Chrome\Application\chrome.exe") };
+        string[] edge = { Path.Combine(pf86, @"Microsoft\Edge\Application\msedge.exe"),
+                          Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe") };
+        string progId = "";
+        try
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice");
+            progId = (k?.GetValue("ProgId") as string) ?? "";
+        }
+        catch { /* nem kritikus */ }
+        // az alapértelmezett böngésző, ha Chrome vagy Edge; különben Edge (Windowson mindig van), végül Chrome
+        var order = progId.StartsWith("Chrome", StringComparison.OrdinalIgnoreCase)
+            ? chrome.Concat(edge) : edge.Concat(chrome);
+        return order.FirstOrDefault(File.Exists);
     }
 
     private static int FreePort()
