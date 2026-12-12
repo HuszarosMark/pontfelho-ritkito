@@ -104,8 +104,17 @@
 		                                   video: { codec: "avc", width: w, height: h, frameRate: fps },
 		                                   firstTimestampBehavior: "offset" });
 		let err = null;
+		const frameDur = Math.round(1e6 / fps);
 		const enc = new VideoEncoder({
-			output: (chunk, meta) => { try { muxer.addVideoChunk(chunk, meta); } catch (e) { err = err || e; } },
+			// a szoftveres kódoló nem tölti ki a képkocka időtartamát → mi adjuk meg (1/fps)
+			output: (chunk, meta) => {
+				try {
+					const data = new Uint8Array(chunk.byteLength);
+					chunk.copyTo(data);
+					const dur = Number.isFinite(chunk.duration) && chunk.duration > 0 ? chunk.duration : frameDur;
+					muxer.addVideoChunkRaw(data, chunk.type, chunk.timestamp, dur, meta);
+				} catch (e) { err = err || e; }
+			},
 			error: e => { err = err || e; },
 		});
 		enc.configure(cfg);
@@ -124,7 +133,7 @@
 					if (err || enc.state === "closed") throw fail();
 					const ts = Math.max(Math.round(tsMicro), lastTs + 1);     // mindig növekvő időbélyeg
 					g.drawImage(src, 0, 0, w, h);
-					const f = new VideoFrame(stage, { timestamp: ts });
+					const f = new VideoFrame(stage, { timestamp: ts, duration: frameDur });
 					try { enc.encode(f, { keyFrame: keyFrame || n % (fps * 2) === 0 }); }
 					finally { f.close(); }
 					if (firstTs === null) firstTs = ts;
