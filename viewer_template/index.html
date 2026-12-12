@@ -85,6 +85,9 @@
 			<div id="pr_stat" class="note"></div>
 			<label>Pontméret: <span id="pr_size_v"></span></label>
 			<input type="range" id="pr_size" min="0.1" max="5" step="0.05">
+			<label>Max. pontméret: <span id="pr_max_v"></span> képpont</label>
+			<input type="range" id="pr_max" min="2" max="50" step="1"
+			       title="A kamerához közeli vagy magányos (zaj)pontok adaptív módban nagy, elmosódott foltokká nőhetnek – ez korlátozza a méretüket">
 			<label>Méretezés:</label>
 			<div class="modes">
 				<label><input type="radio" name="pr_mode" value="adaptive"> Adaptív</label>
@@ -157,7 +160,7 @@
 		window.viewer = new Potree.Viewer(document.getElementById("potree_render_area"));
 		viewer.setEDLEnabled(true);
 		viewer.setFOV(60);
-		const DEF = { budget: 3_000_000, size: 1, mode: "adaptive" };
+		const DEF = { budget: 3_000_000, size: 1, maxSize: 10, mode: "adaptive" };
 		viewer.setPointBudget(DEF.budget);
 		// a 30 képpontos alapérték miatt a kis/távoli csomópontok ritkák maradnának → mindent finomítunk
 		viewer.setMinNodeSize(0);
@@ -218,14 +221,25 @@
 			tryFix();
 			const m = pc.material;
 			m.size = 1;
+			setMaxSize(m, DEF.maxSize);   // Potree alap: 50 képpont → a közeli/magányos pontokból nagy foltok lesznek
 			m.pointSizeType = Potree.PointSizeType.ADAPTIVE;
 			m.activeAttributeName = "{{ATTRIBUTE}}";
 			viewer.fitToScreen();
 			initPanel(pc);
 		});
 
+		function setMaxSize(m, v) {
+			if (m.uniforms && m.uniforms.maxSize) m.uniforms.maxSize.value = v;
+			else m.maxSize = v;
+		}
+		const getMaxSize = m => m.uniforms && m.uniforms.maxSize ? m.uniforms.maxSize.value : m.maxSize;
+
 		function initPanel(pc) {
 			const m = pc.material;
+			const $mx = $("#pr_max"), $mxv = $("#pr_max_v");
+			const showMax = () => { $mx.val(getMaxSize(m)); $mxv.text(Math.round(getMaxSize(m))); };
+			$mx.on("input", () => { setMaxSize(m, parseFloat($mx.val())); showMax(); });
+			showMax();
 			const $b = $("#pr_budget"), $bn = $("#pr_budget_n"), $s = $("#pr_size"), $sv = $("#pr_size_v");
 			const showBudget = () => {
 				const mil = Potree.pointBudget / 1e6;
@@ -249,7 +263,8 @@
 			$("#pr_reset").on("click", () => {
 				viewer.setPointBudget(DEF.budget);
 				m.size = DEF.size; m.pointSizeType = Potree.PointSizeType.ADAPTIVE;
-				showSize(); showMode();
+				setMaxSize(m, DEF.maxSize);
+				showSize(); showMode(); showMax();
 			});
 			$("#pr_panel, #vid_panel").on("keydown keyup keypress", e => e.stopPropagation());  // gépelés ne mozgassa a kamerát
 			$("#vid_toggle").on("click", () => $("#vid_panel").toggleClass("closed"));

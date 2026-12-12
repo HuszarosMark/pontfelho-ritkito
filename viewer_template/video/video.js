@@ -40,10 +40,14 @@
 		const enc = new VideoEncoder({ output: () => { got++; }, error: e => { failed = e; } });
 		try {
 			enc.configure(cfg);
-			const c = new OffscreenCanvas(cfg.width, cfg.height);
-			c.getContext("2d").fillRect(0, 0, cfg.width, cfg.height);
-			for (let i = 0; i < 2; i++) {
-				const f = new VideoFrame(c, { timestamp: i * 33333 });
+			// zajos próbakockák: nagy bitrátánál a hardveres kódoló gyakran csak részletgazdag képnél akad el
+			const c = new OffscreenCanvas(cfg.width, cfg.height), g = c.getContext("2d");
+			const tw = Math.min(cfg.width, 512), th = Math.min(cfg.height, 512);
+			const img = g.createImageData(tw, th), px = new Uint32Array(img.data.buffer);
+			for (let i = 0; i < 6; i++) {
+				for (let k = 0; k < px.length; k++) px[k] = (Math.random() * 0xffffffff) | 0xff000000;
+				for (let y = 0; y < cfg.height; y += th) for (let x = 0; x < cfg.width; x += tw) g.putImageData(img, x, y);
+				const f = new VideoFrame(c, { timestamp: i * Math.round(1e6 / (cfg.framerate || 30)) });
 				enc.encode(f, { keyFrame: i === 0 });
 				f.close();
 			}
@@ -53,9 +57,9 @@
 		return !failed && got > 0 ? null : (failed || new Error("nem adott kimenetet"));
 	}
 
-	async function pickCodec(w, h, fps, bitrate) {
+	async function pickCodec(w, h, fps, bitrate, softwareOnly) {
 		let lastErr = null;
-		for (const hw of ["no-preference", "prefer-software"]) {
+		for (const hw of softwareOnly ? ["prefer-software"] : ["no-preference", "prefer-software"]) {
 			for (const codec of CODECS) {
 				const cfg = { codec, width: w, height: h, bitrate, framerate: fps, latencyMode: "quality",
 				              hardwareAcceleration: hw, avc: { format: "avc" } };
@@ -72,15 +76,15 @@
 		                (lastErr ? ` (${lastErr.message})` : "") + ". Válassz kisebb felbontást vagy bitrátát.");
 	}
 
-	async function openTarget(suggested) {
+	async function openTarget(suggested, reuseHandle) {
 		// Chrome/Edge: közvetlenül fájlba ír (nagy videónál sem fogy el a memória)
 		if (window.showSaveFilePicker) {
-			const handle = await window.showSaveFilePicker({
+			const handle = reuseHandle || await window.showSaveFilePicker({
 				suggestedName: suggested,
 				types: [{ description: "MP4 videó", accept: { "video/mp4": [".mp4"] } }],
 			});
-			const stream = await handle.createWritable();
-			return { target: new Mp4Muxer.FileSystemWritableFileStreamTarget(stream),
+			const stream = await handle.createWritable();   // újrakezdéskor felülírja a fájlt
+			return { handle, target: new Mp4Muxer.FileSystemWritableFileStreamTarget(stream),
 			         finish: async () => { await stream.close(); return handle.name; },
 			         abort: async () => { try { await stream.abort(); } catch (e) { /* már zárva */ } } };
 		}
@@ -95,11 +99,11 @@
 		}, abort: async () => {} };
 	}
 
-	async function createWriter(w, h, fps, bitrate, name) {
+	async function createWriter(w, h, fps, bitrate, name, opts = {}) {
 		if (typeof VideoEncoder === "undefined")
 			throw new Error("Ez a böngésző nem támogatja a videókódolást (WebCodecs). Használj Chrome-ot vagy Edge-et.");
-		const cfg = await pickCodec(w, h, fps, bitrate);
-		const out = await openTarget(name);
+		const cfg = await pickCodec(w, h, fps, bitrate, opts.softwareOnly);
+		const out = await openTarget(name, opts.handle);
 		const muxer = new Mp4Muxer.Muxer({ target: out.target, fastStart: false,
 		                                   video: { codec: "avc", width: w, height: h, frameRate: fps },
 		                                   firstTimestampBehavior: "offset" });
@@ -121,8 +125,12 @@
 		// fix méretű köztes vászon: ha közben átméreteződik az ablak, a videó mérete akkor sem változik
 		const stage = new OffscreenCanvas(w, h), g = stage.getContext("2d");
 		let n = 0, firstTs = null, lastTs = -1, pending = false;
-		const fail = () => new Error("A videókódoló leállt: " + (err && err.message ? err.message : err));
+		const fail = () => Object.assign(new Error("A videókódoló leállt: " + (err && err.message ? err.message : err)),
+		                                 { encoderError: true });
 		const api = {
+			software: cfg.hardwareAcceleration === "prefer-software",
+			handle: out.handle,
+			codec: cfg.codec,
 			busy: () => pending || enc.encodeQueueSize > 4,
 			failed: () => err ? fail() : null,
 			async add(src, tsMicro, keyFrame) {
@@ -217,7 +225,8 @@
 	let live = null;
 
 	function recorderType() {
-		const types = ["video/mp4;codecs=avc1.640033", "video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1",
+		// 5.2-es szint kell a 4K 60 fps-hez (az 5.1 csak 4K 30 fps-ig érvényes)
+		const types = ["video/mp4;codecs=avc1.640034", "video/mp4;codecs=avc1.640033","video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1",
 		               "video/mp4", "video/webm;codecs=h264", "video/webm;codecs=vp9", "video/webm"];
 		return types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || null;
 	}
@@ -423,20 +432,37 @@
 			const [w, h] = await captureSize();
 			writer = await createWriter(w, h, s.fps, s.bitrate, fileName("flyover"));
 			setBusy(true, "render");
-			const t0 = performance.now();
-			for (let i = 0; i < frames && !cancel; i++) {
-				applyCam(path(i / (frames - 1)));
-				await settle(i === 0 ? 20000 : 4000);
-				await writer.add(canvas(), i * 1e6 / s.fps, i === 0);
-				if (i % 5 === 0) {
-					const el = (performance.now() - t0) / 1000, eta = el / (i + 1) * (frames - i - 1);
-					status(`Renderelés: ${i + 1} / ${frames} képkocka (${w}×${h}) · hátravan kb. ${fmtTime(eta)}`);
+			let note = "";
+			for (;;) {
+				const kind = writer.software ? "szoftveres" : "hardveres/automatikus";
+				const t0 = performance.now();
+				try {
+					for (let i = 0; i < frames && !cancel; i++) {
+						applyCam(path(i / (frames - 1)));
+						await settle(i === 0 ? 20000 : 4000);
+						await writer.add(canvas(), i * 1e6 / s.fps, i === 0);
+						if (i % 5 === 0) {
+							const el = (performance.now() - t0) / 1000, eta = el / (i + 1) * (frames - i - 1);
+							status(`Renderelés: ${i + 1} / ${frames} képkocka (${w}×${h}, ${kind} kódoló) · hátravan kb. ${fmtTime(eta)}` + note);
+						}
+					}
+					break;
+				} catch (e) {
+					// a hardveres kódoló menet közben is leállhat (pl. 4K, 60 fps, nagy bitráta) → újrakezdés szoftveresen
+					if (!e.encoderError || writer.software || cancel) throw e;
+					console.warn("Hardveres kódoló leállt, újrakezdés szoftveresen:", e);
+					const handle = writer.handle;
+					await writer.abort();
+					writer = null;
+					note = ` – a hardveres kódoló leállt (${e.message.replace(/^A videókódoló leállt: /, "")}), szoftveresen újrakezdve`;
+					status("A hardveres kódoló leállt, újrakezdés szoftveres kódolással…");
+					writer = await createWriter(w, h, s.fps, s.bitrate, fileName("flyover"), { softwareOnly: true, handle });
 				}
 			}
 			status("Videó lezárása…");
 			const name = await writer.close();
 			status(cancel ? `Megszakítva – az eddigi rész mentve: ${name}`
-			              : `Kész: ${name} (${w}×${h}, ${s.fps} fps, ${fmtTime(dur)})`);
+			              : `Kész: ${name} (${w}×${h}, ${s.fps} fps, ${fmtTime(dur)}, ${writer.software ? "szoftveres" : "hardveres/automatikus"} kódolás)` + note);
 		} catch (e) {
 			let saved = null;
 			if (writer && writer.frames() > 0) { try { saved = await writer.close(); } catch (e2) { await writer.abort(); } }
