@@ -395,7 +395,8 @@
 		while (performance.now() - t0 < maxMs) {
 			await sleepFrame();
 			const n = pc ? pc.numVisiblePoints : 0;
-			if (n === lastN && Potree.numNodesLoading === 0) { if (++stable >= 2) return; }
+			const drawn = pc ? (pc.visibleNodes || []).reduce((k, x) => k + (x.geometryNode ? x.geometryNode.numPoints : 0), 0) : 0;
+			if (n === lastN && Potree.numNodesLoading === 0 && drawn >= n * 0.98) { if (++stable >= 2) return; }
 			else stable = 0;
 			lastN = n;
 		}

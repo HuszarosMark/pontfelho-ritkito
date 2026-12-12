@@ -174,9 +174,48 @@
 			$("#sldMinNodeSize").closest("li").hide();                 // felesleges beállítás, 0-n rögzítjük
 		});
 
+		// Potree 1.8 hiba: a 0 pontos csomópontot (a konverter üres levélcsomópontjai) elküldi a dekódolónak,
+		// ami nem válaszol, így a csomópont örökre "töltődik" és egy betöltési helyet foglal. Ha ilyen helyből
+		// összegyűlik maxNodesLoading darab, a betöltés teljesen leáll, és egyes területek ritkábbak maradnak.
+		// Itt az üres csomópontot azonnal "betöltöttnek" jelöljük, üres geometriával.
+		function fixEmptyNodes(pc) {
+			const geo = pc.pcoGeometry, loader = geo && geo.loader;
+			if (!loader || loader.__emptyFix || typeof loader.load !== "function") return;
+			const orig = loader.load;
+			const proto = geo.root && geo.root.geometry;            // a gyökér már betöltött: innen vesszük a típusokat
+			const markEmpty = (node) => {
+				const G = proto ? proto.constructor : null, A = proto ? proto.attributes.position.constructor : null;
+				if (!G) return false;
+				const g = new G();
+				g.setAttribute("position", new A(new Float32Array(0), 3));
+				node.geometry = g;
+				node.density = 0;
+				node.loaded = true;
+				node.loading = false;
+				return true;
+			};
+			loader.load = async function (node) {
+				if (node.loaded || node.loading) return;
+				if (node.nodeType === 2 && typeof this.loadHierarchy === "function") {
+					node.loading = true;
+					Potree.numNodesLoading++;
+					try { await this.loadHierarchy(node); }
+					catch (err) { console.warn("hierarchia betöltése sikertelen", node.name, err); }
+					finally { node.loading = false; Potree.numNodesLoading--; }
+					if (node.nodeType === 2) return;               // nem sikerült – később újrapróbálja
+				}
+				if ((node.byteSize === 0n || node.numPoints === 0) && markEmpty(node)) return;
+				return orig.call(this, node);
+			};
+			loader.__emptyFix = true;
+		}
+
 		Potree.loadPointCloud("./pointcloud/metadata.json", "{{TITLE}}", e => {
 			const pc = e.pointcloud;
 			viewer.scene.addPointCloud(pc);
+			const tryFix = () => { if (pc.pcoGeometry && pc.pcoGeometry.root && pc.pcoGeometry.root.geometry) fixEmptyNodes(pc);
+			                       else setTimeout(tryFix, 50); };
+			tryFix();
 			const m = pc.material;
 			m.size = 1;
 			m.pointSizeType = Potree.PointSizeType.ADAPTIVE;
@@ -224,10 +263,13 @@
 			fetch("./pointcloud/metadata.json").then(r => r.json()).then(md => total = md.points || 0).catch(() => {});
 			const fmt = n => (n / 1e6).toFixed(n < 1e7 ? 2 : 1).replace(".", ",") + " M";
 			setInterval(() => {
-				const vis = pc.numVisiblePoints || 0, bud = Potree.pointBudget;
+				// numVisiblePoints a még be nem töltött, de kért csomópontokat is számolja → a valóban kirajzoltat mutatjuk
+				const want = pc.numVisiblePoints || 0, bud = Potree.pointBudget;
+				const vis = (pc.visibleNodes || []).reduce((n, x) => n + (x.geometryNode ? x.geometryNode.numPoints : 0), 0);
 				let why;
 				if (total && vis >= total * 0.995) why = "a teljes felhő látszik, minden pontjával";
-				else if (vis >= bud * 0.97) why = "a pontkeret korlátoz: a távolabbi részek kevesebb pontot kapnak – " +
+				else if (vis < want * 0.98) why = `töltés… (még ${fmt(want - vis)} pont jön)`;
+				else if (want >= bud * 0.97) why = "a pontkeret korlátoz: a távolabbi részek kevesebb pontot kapnak – " +
 					"emeld a keretet, vagy közelíts rá";
 				else if (Potree.numNodesLoading > 0) why = "töltés…";
 				else why = "a nézetből kilógó és a távoli részek kevesebb pontot kapnak (ez a nézet működése)";
