@@ -19,7 +19,13 @@ Egyszerű Windows-program pontfelhők (elsősorban **Leica LGSX**) ritkításár
    - A szerver külön folyamat, a program felügyeli: ha leállna, újraindítja. Minden feldolgozás újabb külön folyamatban fut, így egy elszálló munka nem viszi magával a szervert.
    - Az ablak bezárásakor a program a tálcára kerül, és a szerver tovább fut. Leállítás: **Leállítás** gomb, vagy a tálcaikon menüjében **Szerver leállítása és kilépés**.
    - Ha be van jelölve, a program indulásakor a szerver is elindul.
-   - Tűzfal: a telepítő rendszergazdai telepítésnél felajánlja a kivételt; utólag a kártya **Tűzfal** gombja adja hozzá (helyi és tartományi hálózatra).
+   - **Tűzfal / hálózat…** ablak: pontosan kiírja, mit állít és hova. Egy bejövő, engedélyező TCP-szabályt tesz a Windows Defender tűzfal helyi tárolójába (wf.msc › Bejövő szabályok, `netsh advfirewall`).
+     - Mezőkben állítható: a szabály neve; a szűrés (program és port, csak port vagy csak program); a profilok (tartományi, magán, nyilvános); a távoli címek (pl. `LocalSubnet`, `10.20.0.0/16`, címtartomány); a helyi cím.
+     - A végrehajtandó netsh parancsok láthatók és kézzel átírhatók. Pontosan az fut le, ami a szövegdobozban van, rendszergazdai jóváhagyással.
+     - Egyéb gombok: lekérdezés (rendszergazda nélkül is), törlés, másolás az informatikának.
+     - Itt állítható a szerver figyelő címe is: több hálózatos (IoT + irodai) gépen csak a kiválasztott hálózati kártyán figyel.
+     - Ha a tűzfalat csoportházirend (GPO/Intune) kezeli, a helyi szabály hatástalan lehet; ilyenkor a parancsot add át az informatikának.
+     - A telepítő rendszergazdai telepítésnél egy alap szabályt is felajánl (program, tartományi és magán profil).
    - A kapcsolat http, ezért csak megbízható belső hálózaton használd. Hálózati elérésnél a böngésző a flyover videó kódolását letiltja; videót a szervergépen megnyitott nézetből lehet készíteni.
 
 ## Fontos: LGSX mentés
@@ -38,7 +44,7 @@ Az LGSX beolvasása a független, MIT licencű [PclIO](https://github.com/IOExte
 | **Leica TruView** | E57 → LGSX | A TruView csak LGS/LGSX-et nyit meg, ezt csak a Leica Cyclone tudja írni. A ritkított **E57**-et importáld a Cyclone REGISTER 360 PLUS-ba, és publikáld LGSX-ként. (Az eredeti LGSX-et a TruView közvetlenül is megnyitja.) |
 | **Siemens NX – felület** | **STL** | File › Import › STL. Az NX facet/convergent testként hozza be. Mm-es part esetén kapcsold be a m → mm átváltást. |
 | **Siemens NX – pontok** | **CSV** (mm) | File › Import › Points from File. Minden pont külön objektum lesz, ezért legfeljebb kb. 100 000 pontot használj. Ha az STL-lel együtt használod, az STL-nél kapcsold ki az origóba tolást. |
-| **Nézegetés TruView helyett** | **Potree webes nézet** | Egy mappa, amit a benne lévő `Megnyitas.bat` indít: böngészőben forgatható, mérhető (távolság, terület, magasság, metszet). Csak a saját gépen fut (127.0.0.1), semmit nem tölt fel az internetre. Chrome-ban vagy Edge-ben nyílik, külön profillal, a **dedikált videokártyát** kérve (laptopon nem az integrált kártyán fut); a használt kártya neve a *Megjelenítés* panelen látszik. Ugyanitt: *Max. pontméret*, *Közeli vágás* (a kamerához közeli pontok elrejtése repüléskor). A mappa egyben másolható, vagy feltehető a cég belső webszerverére. |
+| **Nézegetés TruView helyett** | **Potree webes nézet** | Egy mappa, amit a benne lévő `Megnyitas.bat` indít: böngészőben forgatható, mérhető (távolság, terület, magasság, metszet). Csak a saját gépen fut (1.7.1.0.1), semmit nem tölt fel az internetre. Chrome-ban vagy Edge-ben nyílik, külön profillal, a **dedikált videokártyát** kérve (laptopon nem az integrált kártyán fut); a használt kártya neve a *Megjelenítés* panelen látszik. Ugyanitt: *Max. pontméret*, *Közeli vágás* (a kamerához közeli pontok elrejtése repüléskor). A mappa egyben másolható, vagy feltehető a cég belső webszerverére. |
 | **Flyover videó** | **Potree nézet → 🎬 Videó (MP4)** | A böngészős nézetben: *Képernyőfelvétel* (amit egérrel csinálsz; csak a 3D-s kép vagy a képernyő/ablak/fül), vagy *Flyover útvonalon* kulcspontokkal, képkockánként renderelve. H.264 MP4, natív felbontás vagy Full HD / QHD / 4K, 30/60 fps, 25–160 Mbps. Csak a 3D-s kép kerül a videóba. Ha a hardveres kódoló renderelés közben leáll (pl. 4K 60 fps nagy bitrátán), a flyover automatikusan szoftveres kódolással kezdődik újra. Chrome vagy Edge kell hozzá. |
 | Egyéb (ReCap, CloudCompare, Cyclone 3DR …) | E57 / LAS / LAZ / PTS | Közvetlenül megnyitható. |
 
@@ -65,7 +71,7 @@ Követelmények: Python 3.12, .NET 8 SDK, Inno Setup 6.
 .\build.ps1
 ```
 
-Eredmény: `dist\PontfelhoRitkito-Setup-1.7.0.exe`.
+Eredmény: `dist\PontfelhoRitkito-Setup-1.7.1.exe`.
 
 Felépítés:
 

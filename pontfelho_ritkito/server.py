@@ -70,7 +70,10 @@ def log_path() -> Path:
 
 def default_config() -> dict:
     return {"port": DEFAULT_PORT, "pw_salt": "", "pw_hash": "", "library": "", "autostart": True,
-            "allow_download": False}
+            "allow_download": False, "bind": "0.0.0.0",
+            # tűzfal-szabály (a felület Tűzfal ablaka állítja)
+            "fw_name": "Pontfelho Ritkito szerver", "fw_mode": "program_port", "fw_profiles": ["domain", "private"],
+            "fw_remoteip": "LocalSubnet", "fw_localip": "any"}
 
 
 def load_config(path: Path | None = None) -> dict:
@@ -110,6 +113,9 @@ def config_problem(cfg: dict) -> str:
         return "Válassz létező megosztott mappát."
     if not 1 <= int(cfg.get("port", 0)) <= 65535:
         return "Érvénytelen port."
+    b = cfg.get("bind") or "0.0.0.0"
+    if b != "0.0.0.0" and b not in local_addresses() and b != "127.0.0.1":
+        return f"A figyelő cím ({b}) nem tartozik ehhez a géphez. Válassz másikat a Tűzfal / hálózat ablakban."
     return ""
 
 
@@ -131,10 +137,10 @@ def local_addresses() -> list[str]:
     return sorted(i for i in ips if not i.startswith(("127.", "169.254.")))
 
 
-def port_free(port: int) -> bool:
+def port_free(port: int, bind: str = "0.0.0.0") -> bool:
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        s.bind(("0.0.0.0", port))
+        s.bind((bind or "0.0.0.0", port))
         return True
     except OSError:
         return False
@@ -728,7 +734,7 @@ def run_server(cfg_file: str | None = None) -> int:
         return EXIT_CONFIG
     port = int(cfg["port"])
     try:
-        httpd = _Server(("0.0.0.0", port), Handler)
+        httpd = _Server((cfg.get("bind") or "0.0.0.0", port), Handler)
     except OSError as ex:
         msg = f"A {port}-as port foglalt vagy nem használható ({ex.strerror or ex}). Válassz másik portot."
         state(state="error", error=msg)
@@ -739,7 +745,8 @@ def run_server(cfg_file: str | None = None) -> int:
 
     def beat():
         while True:
-            state(state="running", addresses=local_addresses())
+            b = cfg.get("bind") or "0.0.0.0"
+            state(state="running", bind=b, addresses=local_addresses() if b == "0.0.0.0" else [b])
             time.sleep(HEARTBEAT_SEC)
 
     threading.Thread(target=beat, daemon=True).start()

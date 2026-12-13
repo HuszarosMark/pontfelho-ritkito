@@ -1015,9 +1015,9 @@ class MainWindow(QMainWindow):
         self.b_srv_start.clicked.connect(self.start_server)
         self.b_srv_stop = QPushButton("Leállítás")
         self.b_srv_stop.clicked.connect(self.stop_server)
-        b_fw = QPushButton("Tűzfal")
-        b_fw.setToolTip("Bejövő kapcsolatok engedélyezése a Windows tűzfalon ehhez a programhoz "
-                        "(helyi és tartományi hálózat; rendszergazdai jóváhagyást kér).")
+        b_fw = QPushButton("Tűzfal / hálózat…")
+        b_fw.setToolTip("A Windows tűzfal bejövő szabálya (pontos parancsokkal, kézzel szerkeszthetően) "
+                        "és a szerver figyelő címe.")
         b_fw.clicked.connect(self._open_firewall)
         r.addWidget(self.b_srv_start)
         r.addWidget(self.b_srv_stop)
@@ -1093,7 +1093,7 @@ class MainWindow(QMainWindow):
         if self._srv_pid():
             self._kill_server()
         port = self.srv_port.value()
-        if not netsrv.port_free(port):
+        if not netsrv.port_free(port, netsrv.load_config().get("bind") or "0.0.0.0"):
             QMessageBox.warning(self, "Hálózati szerver", f"A {port}-as portot már használja egy másik program. "
                                                           "Válassz másik portot.")
             return
@@ -1182,19 +1182,16 @@ class MainWindow(QMainWindow):
                 self._tray.hide()
 
     def _open_firewall(self):
-        import ctypes
-        import sys as _sys
-        exe = _sys.executable
-        name = "Pontfelho Ritkito szerver"
-        args = (f'/c netsh advfirewall firewall delete rule name="{name}" & '
-                f'netsh advfirewall firewall add rule name="{name}" dir=in action=allow protocol=TCP '
-                f'program="{exe}" profile=private,domain enable=yes')
-        r = ctypes.windll.shell32.ShellExecuteW(None, "runas", "cmd.exe", args, None, 0)
-        if r > 32:
-            self.msg("Tűzfal-kivétel hozzáadva (helyi és tartományi hálózat). Ha a géped hálózata "
-                     "„Nyilvános” besorolású, azt állítsd „Magánhálózat”-ra a Windows beállításaiban.")
-        else:
-            self.msg("A tűzfal-kivétel nem lett hozzáadva (a jóváhagyás elmaradt).")
+        from .firewall import FirewallDialog
+        before = netsrv.load_config().get("bind")
+        FirewallDialog(self, self.srv_port.value()).exec()
+        after = netsrv.load_config().get("bind")
+        if after != before:
+            self.msg(f"Szerver figyelő címe: {after}.")
+            if self._srv_pid():
+                QMessageBox.information(self, "Hálózati szerver", "A figyelő cím megváltozott – a szerver "
+                                        "újraindul az új beállítással.")
+                self.start_server()
 
 
 STYLE = """
