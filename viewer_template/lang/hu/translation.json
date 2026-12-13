@@ -1,0 +1,106 @@
+{
+	"tb": {
+		"navigation_opt": "Navigáció",
+		"rendering_opt": "Megjelenés",
+		"tools_opt": "Eszközök",
+		"measurments_opt": "Mérések",
+		"clipping_opt": "Vágás",
+		"annotations_opt": "Jegyzetek",
+		"materials_opt": "Anyagok",
+		"scene_opt": "Jelenet",
+		"classification_filter_opt": "Osztályszűrő",
+		"filters_opt": "Szűrők",
+		"parameters_opt": "Egyéb beállítások",
+		"about_opt": "Névjegy"
+	},
+	"tt": {
+		"angle_measurement": "Szögmérés",
+		"point_measurement": "Pont koordinátája",
+		"distance_measurement": "Távolságmérés",
+		"height_measurement": "Magasságmérés",
+		"circle_measurement": "Körmérés",
+		"area_measurement": "Területmérés",
+		"volume_measurement": "Térfogatmérés",
+		"height_profile": "Magassági metszet",
+		"annotation": "Jegyzet",
+		"clip_volume": "Vágótest",
+		"clip_polygon": "Vágósokszög",
+		"screen_clip_box": "Kijelölő téglalap (ortografikus nézetben)",
+		"clip_plane_x": "Vágósík X tengelyen",
+		"clip_plane_y": "Vágósík Y tengelyen",
+		"clip_plane_z": "Vágósík Z tengelyen",
+		"remove_all_measurement": "Összes mérés törlése",
+		"left_view_control": "Bal nézet",
+		"right_view_control": "Jobb nézet",
+		"front_view_control": "Elölnézet",
+		"back_view_control": "Hátulnézet",
+		"top_view_control": "Felülnézet",
+		"bottom_view_control": "Alulnézet",
+		"focus_control": "Teljes kiterjedés",
+		"orbit_control": "Körbeforgatás",
+		"flight_control": "Repülés",
+		"heli_control": "Helikopter",
+		"earth_control": "Földgömb",
+		"perspective_camera_control": "Perspektivikus kamera",
+		"orthographic_camera_control": "Ortografikus kamera",
+		"navigation_cube_control": "Navigációs kocka",
+		"remove_all_clipping_volumes": "Összes vágótest törlése",
+		"compass": "Iránytű",
+		"camera_animation": "Kamera-animáció"
+	},
+	"appearance": {
+		"nb_max_pts": "Pontkeret",
+		"point_size": "Pontméret",
+		"min_point_size": "Minimális méret",
+		"point_opacity": "Átlátszatlanság",
+		"field_view": "Látószög",
+		"point_size_type": "Méretezés",
+		"point_material": "Anyag",
+		"elevation_range": "Magassági tartomány",
+		"extra_range": "Értéktartomány",
+		"point_quality": "Minőség",
+		"point_shape": "Alak",
+		"edl_radius": "Sugár",
+		"edl_strength": "Erősség",
+		"edl_opacity": "Átlátszatlanság",
+		"edl_enable": "Bekapcsolva",
+		"min_node_size": "Min. csomópontméret",
+		"clip_mode": "Vágási mód",
+		"move_speed": "Sebesség",
+		"skybox": "Égbolt",
+		"bottom_lock": "Talaj felett marad",
+		"box": "Befoglaló doboz",
+		"length_unit": "Hosszegység",
+		"freeze": "Nézet rögzítése",
+		"language": "Nyelv",
+		"backface_culling": "Hátlapok elrejtése"
+	},
+	"measurements": {
+		"clip": "vágás",
+		"show": "térfogat megjelenítése"
+	},
+	"annotations": {
+		"show3D": "megjelenítés 3D-ben",
+		"showMap": "megjelenítés térképen"
+	},
+	"profile": {
+		"nb_points": "Pontok száma",
+		"title": "Magassági metszet",
+		"save_las": "Mentés LAS (3D)",
+		"save_ortho": "Mentés CSV (2D)"
+	},
+	"scene": {
+		"camera_position": "Kamera helyzete",
+		"camera_target": "Kamera célpontja"
+	},
+	"filters": {
+		"return_number": "Visszaverődés sorszáma",
+		"number_of_returns": "Visszaverődések száma",
+		"gps_min": "min.",
+		"gps_max": "max.",
+		"gps_time": "GPS-idő"
+	},
+	"settings": {
+		"language": "Nyelv"
+	}
+}

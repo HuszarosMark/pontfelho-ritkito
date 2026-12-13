@@ -101,7 +101,7 @@
 
 	async function createWriter(w, h, fps, bitrate, name, opts = {}) {
 		if (typeof VideoEncoder === "undefined")
-			throw new Error("Ez a böngésző nem támogatja a videókódolást (WebCodecs). Használj Chrome-ot vagy Edge-et.");
+			throw new Error("A böngésző nem támogatja a videókódolást.");
 		const cfg = await pickCodec(w, h, fps, bitrate, opts.softwareOnly);
 		const out = await openTarget(name, opts.handle);
 		const muxer = new Mp4Muxer.Muxer({ target: out.target, fastStart: false,
@@ -236,7 +236,7 @@
 		if (busy) return;
 		const s = settings(), src = $id("vid_src").value;
 		const type = recorderType();
-		if (!type) { status("Ez a böngésző nem tud videót felvenni – használj Chrome-ot vagy Edge-et.", true); return; }
+		if (!type) { status("A böngésző nem támogatja a videófelvételt.", true); return; }
 		const ext = type.startsWith("video/mp4") ? "mp4" : "webm";
 		let stream;
 		try {
@@ -276,7 +276,7 @@
 		track.addEventListener("ended", () => { if (live) stopLive(); });   // "Megosztás leállítása" a Chrome sávjában
 		rec.start(1000);
 		setBusy(true, "live");
-		$id("vid_rec").textContent = "■ Felvétel leállítása";
+		$id("vid_rec").textContent = "■ Leállítás";
 		$id("vid_rec").classList.add("rec");
 		const tick = () => {
 			if (!live) return;
@@ -296,7 +296,7 @@
 		try { if (l.rec.state !== "inactive") l.rec.stop(); } catch (e) { /* már leállt */ }
 		await Promise.race([l.done, new Promise(r => setTimeout(r, 5000))]);
 		l.stream.getTracks().forEach(t => t.stop());
-		$id("vid_rec").textContent = "● Felvétel indítása";
+		$id("vid_rec").textContent = "● Felvétel";
 		$id("vid_rec").classList.remove("rec");
 		leaveCapture();
 		setBusy(false);
@@ -346,7 +346,7 @@
 	}
 
 	function updateKeys() {
-		$id("vid_keys").textContent = keys.length ? `${keys.length} kulcspont` : "nincs kulcspont";
+		$id("vid_keys").textContent = keys.length ? String(keys.length) : "–";
 		const can = keys.length >= 2 && !busy;
 		$id("vid_play").disabled = !can;
 		$id("vid_render").disabled = !can;
@@ -517,10 +517,9 @@
 			const dpr = window.devicePixelRatio || 1;
 			$id("vid_res").options[0].text = `Natív (ablak × ${dpr.toFixed(2).replace(/\.?0+$/, "")})`;
 			if (!window.isSecureContext)
-				status("Hálózati (http) elérésnél a böngésző letiltja a flyover videó kódolását. Videót a szervergépen "
-				       + "megnyitott nézetből készíts; az élő felvétel „Nézet” forrással itt is működik.", true);
+				status("Hálózati elérésnél a flyover videó nem érhető el.", true);
 			else if (typeof VideoEncoder === "undefined")
-				status("Ez a böngésző nem tud videót kódolni – használj Chrome-ot vagy Edge-et.", true);
+				status("A böngésző nem támogatja a videókódolást.", true);
 			updateKeys();
 		},
 	};

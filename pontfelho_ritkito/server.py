@@ -338,8 +338,7 @@ class JobQueue:
                 else:
                     running["state"] = "error"
                     if not st.get("state"):
-                        running["message"] = ("A feldolgozás váratlanul leállt (pl. elfogyott a memória). "
-                                              "Próbáld nagyobb rácsmérettel.")
+                        running["message"] = "A feldolgozás váratlanul leállt."
                 running["finished"] = time.time()
                 self.procs.pop(running["id"], None)
                 self._save()

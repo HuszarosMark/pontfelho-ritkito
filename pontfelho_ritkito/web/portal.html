@@ -51,13 +51,10 @@
 <main>
 	<section class="card">
 		<h2>Nézetek</h2>
-		<div class="muted small">A nézet a te géped böngészőjében és videokártyáján jelenik meg; az adatokat a szerver adja.</div>
 		<div class="views" id="views"></div>
 	</section>
 	<section class="card">
-		<h2>Pontfelhő-fájlok a szerveren</h2>
-		<div class="muted small">A feldolgozás (tisztítás, ritkítás, nézet készítése) a szerver gépen fut, a te géped közben szabad.
-			Új fájlt a szerver megosztott mappájába másolva lehet hozzáadni.</div>
+		<h2>Pontfelhő-fájlok</h2>
 		<table><thead><tr><th>Fájl</th><th class="r">Méret</th><th class="r">Módosítva</th><th></th></tr></thead>
 			<tbody id="files"></tbody></table>
 	</section>
@@ -69,20 +66,19 @@
 
 <dialog id="dlg">
 	<form method="dialog" id="jf">
-		<h2 style="margin:0 0 4px;font-size:16px">Feldolgozás a szerveren</h2>
+		<h2 style="margin:0 0 4px;font-size:16px">Feldolgozás</h2>
 		<div class="muted small" id="j_src"></div>
 		<div class="row"><label for="j_name">Nézet neve</label><input type="text" id="j_name" required maxlength="80"></div>
 		<div class="row"><label for="j_vox">Rácsméret (mm)</label>
-			<input type="number" id="j_vox" min="0" max="1000" step="0.5" value="10"></div>
-		<div class="muted small" style="margin:-4px 0 6px 160px">0 = eredeti sűrűség (nincs ritkítás). Nagyobb érték = kevesebb pont.</div>
+			<input type="number" id="j_vox" min="0" max="1000" step="0.5" value="10" title="0 = eredeti sűrűség"></div>
 		<div class="row"><label for="j_flo">Lebegő pontok</label>
-			<label><input type="checkbox" id="j_flo" checked> törlése (automatikus beállítással)</label></div>
+			<label><input type="checkbox" id="j_flo" checked> törlés</label></div>
 		<div class="row"><label for="j_spa">Ritka területek</label>
-			<select id="j_spa"><option value="0">nem törlöm</option><option value="5">törlés 5% alatt</option>
-				<option value="10">törlés 10% alatt</option><option value="20">törlés 20% alatt</option>
-				<option value="30">törlés 30% alatt</option></select></div>
-		<div class="row"><label for="j_exp">Fájl is készüljön</label>
-			<select id="j_exp"><option value="">nem, csak nézet</option><option value="e57">E57</option>
+			<select id="j_spa"><option value="0">nincs</option><option value="5">5%</option>
+				<option value="10">10%</option><option value="20">20%</option>
+				<option value="30">30%</option></select></div>
+		<div class="row"><label for="j_exp">Fájlexport</label>
+			<select id="j_exp"><option value="">nincs</option><option value="e57">E57</option>
 				<option value="las">LAS</option><option value="laz">LAZ</option><option value="pts">PTS</option>
 				<option value="ply">PLY</option></select></div>
 		<div class="err" id="j_err"></div>
@@ -113,12 +109,12 @@ function render() {
 		<div class="view"><b>${esc(v.name)}</b>
 			<span class="muted small">${v.points ? fmtN(v.points) + " pont · " : ""}${fmtTime(v.mtime)}</span>
 			<a class="btn primary" href="/v/${encodeURIComponent(v.name)}/index.html" target="_blank" rel="noopener">Megnyitás</a></div>`).join("")
-		: `<div class="empty">Még nincs nézet. Készíts egyet egy pontfelhő-fájlból lent.</div>`;
+		: `<div class="empty">Nincs nézet.</div>`;
 	$("files").innerHTML = data.files.length ? data.files.map(f => `
 		<tr><td>${esc(f.name)}</td><td class="r">${fmtSize(f.size)}</td><td class="r muted">${fmtTime(f.mtime)}</td>
 			<td class="r"><button data-src="${esc(f.name)}" class="proc">Feldolgozás…</button>
 			${data.allow_download ? `<a class="btn" href="/dl/${encodeURIComponent(f.name)}">Letöltés</a>` : ""}</td></tr>`).join("")
-		: `<tr><td colspan="4" class="empty">A megosztott mappában nincs pontfelhő-fájl.</td></tr>`;
+		: `<tr><td colspan="4" class="empty">Nincs fájl.</td></tr>`;
 	$("jobs").innerHTML = data.jobs.length ? data.jobs.map(j => `
 		<tr><td>${esc(j.source)} → <b>${esc(j.name)}</b><div class="muted small">${esc(j.message || "")}</div>
 			${j.state === "running" ? `<div class="bar"><div style="width:${(j.progress * 100).toFixed(1)}%"></div></div>` : ""}</td>
@@ -136,7 +132,7 @@ function render() {
 async function refresh() {
 	clearTimeout(timer);
 	try { data = await api("/api/library"); render(); }
-	catch (e) { if (e.message !== "auth") $("host").textContent = "A szerver nem érhető el – újrapróbálom…"; }
+	catch (e) { if (e.message !== "auth") $("host").textContent = "Kapcsolat megszakadt – újracsatlakozás…"; }
 	const active = data && data.jobs.some(j => j.state === "running" || j.state === "queued");
 	timer = setTimeout(refresh, active ? 1500 : 8000);
 }

@@ -10,48 +10,98 @@
 	<link rel="stylesheet" type="text/css" href="./libs/spectrum/spectrum.css">
 	<link rel="stylesheet" type="text/css" href="./libs/jstree/themes/mixed/style.css">
 	<style>
-		#info { position:absolute; right:12px; bottom:10px; z-index:10; color:#fff; font:13px sans-serif;
-		        text-shadow:0 0 3px #000; pointer-events:none; }
+		:root {
+			--pr-bg: rgba(17, 21, 27, .94); --pr-bg-2: #1a2029; --pr-line: #2a323e; --pr-text: #dde3ea;
+			--pr-muted: #8a95a5; --pr-accent: #3b82f6; --pr-accent-2: #2563eb; --pr-danger: #dc2626;
+			--pr-font: "Segoe UI", system-ui, -apple-system, sans-serif;
+		}
+		#info { position:absolute; right:14px; bottom:10px; z-index:10; color:#e5e9ef; font:12px var(--pr-font);
+		        letter-spacing:.02em; text-shadow:0 1px 3px rgba(0,0,0,.8); pointer-events:none; opacity:.85; }
 		#hint { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; z-index:20;
-		        background:#222; color:#eee; font:16px sans-serif; text-align:center; padding:2em; }
-		#pr_side { position:absolute; top:10px; right:12px; z-index:15; width:274px; display:flex;
-		           flex-direction:column; gap:8px; max-height:calc(100% - 50px); overflow-y:auto; }
-		#pr_panel, #vid_panel { position:relative; padding:10px 12px;
-		            background:rgba(25,32,38,.88); color:#eee; font:13px sans-serif; border-radius:6px;
-		            box-shadow:0 2px 8px rgba(0,0,0,.5); }
-		#pr_panel b.t { display:block; font-size:14px; margin-bottom:6px; cursor:pointer; user-select:none; }
-		#pr_panel label { display:block; margin-top:8px; }
-		#pr_panel input[type=range] { width:100%; margin:4px 0 0; }
-		#pr_panel .row { display:flex; align-items:center; gap:6px; }
-		#pr_panel input[type=number] { width:70px; background:#111; color:#eee; border:1px solid #555;
-		                               border-radius:3px; padding:2px 4px; }
-		#pr_panel .modes label { display:inline; margin:0 10px 0 0; }
-		#pr_panel .note { color:#aab; font-size:11.5px; margin-top:8px; line-height:1.35; }
-		#pr_panel button { margin-top:8px; background:#3a4a56; color:#eee; border:1px solid #567;
-		                   border-radius:3px; padding:3px 10px; cursor:pointer; }
-		#pr_panel.closed .body, #vid_panel.closed .body { display:none; }
-		#vid_panel { background:rgba(25,32,38,.88); color:#eee; font:13px sans-serif; border-radius:6px;
-		             box-shadow:0 2px 8px rgba(0,0,0,.5); }
-		#vid_panel b.t { display:block; font-size:14px; margin-bottom:6px; cursor:pointer; user-select:none; }
-		#vid_panel .grid { display:grid; grid-template-columns:auto 1fr; gap:5px 8px; align-items:center; margin:6px 0; }
-		#vid_panel select, #vid_panel input[type=number] { background:#111; color:#eee; border:1px solid #555;
-		             border-radius:3px; padding:2px 4px; width:100%; box-sizing:border-box; }
-		#vid_panel button { margin:6px 4px 0 0; background:#3a4a56; color:#eee; border:1px solid #567;
-		             border-radius:3px; padding:3px 8px; cursor:pointer; }
-		#vid_panel button:disabled { opacity:.45; cursor:default; }
-		#vid_panel button.main { background:#2563eb; border-color:#2563eb; }
-		#vid_panel button.rec { background:#dc2626; border-color:#dc2626; }
-		#vid_panel h4 { margin:10px 0 2px; font-size:12.5px; color:#cfd8e3; border-top:1px solid #3a4a56; padding-top:8px; }
-		#vid_panel .note { color:#aab; font-size:11.5px; margin-top:6px; line-height:1.35; }
-		#vid_status { color:#aab; font-size:11.5px; margin-top:8px; min-height:1em; line-height:1.35; }
-		body.vid-capturing #potree_render_area { outline:2px solid #dc2626; }
+		        background:#11151b; color:#dde3ea; font:15px var(--pr-font); text-align:center; padding:2em; }
+
+		/* ---- jobb oldali panelek ---- */
+		#pr_side { position:absolute; top:12px; right:12px; z-index:15; width:288px; display:flex;
+		           flex-direction:column; gap:10px; max-height:calc(100% - 48px); overflow-y:auto; scrollbar-width:thin; }
+		.pr-card { background:var(--pr-bg); color:var(--pr-text); font:13px/1.4 var(--pr-font); border:1px solid var(--pr-line);
+		           border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.35); backdrop-filter:blur(6px); overflow:hidden; }
+		.pr-head { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; cursor:pointer;
+		           user-select:none; font-size:11.5px; font-weight:600; letter-spacing:.09em; text-transform:uppercase; color:#c9d2dd; }
+		.pr-head:hover { background:rgba(255,255,255,.03); }
+		.pr-head .chev { width:7px; height:7px; border-right:1.5px solid var(--pr-muted); border-bottom:1.5px solid var(--pr-muted);
+		                 transform:rotate(45deg); margin-top:-3px; transition:transform .15s; }
+		.pr-card.closed .pr-head .chev { transform:rotate(-45deg); margin-top:0; }
+		.pr-card.closed .body { display:none; }
+		.pr-card .body { padding:4px 14px 14px; border-top:1px solid var(--pr-line); }
+		.pr-sec { margin:12px 0 4px; font-size:10.5px; font-weight:600; letter-spacing:.09em; text-transform:uppercase; color:var(--pr-muted); }
+		.pr-field { margin-top:12px; }
+		.pr-lbl { display:flex; justify-content:space-between; align-items:baseline; color:var(--pr-text); }
+		.pr-val { color:var(--pr-muted); font-variant-numeric:tabular-nums; }
+		.pr-meta { color:var(--pr-muted); font-size:11.5px; margin-top:6px; font-variant-numeric:tabular-nums; }
+		.pr-meta b { color:var(--pr-text); font-weight:600; }
+		.pr-card input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:18px; margin:4px 0 0; background:transparent; }
+		.pr-card input[type=range]::-webkit-slider-runnable-track { height:4px; border-radius:2px; background:var(--pr-line); }
+		.pr-card input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; margin-top:-5px;
+		           border-radius:50%; background:#fff; border:2px solid var(--pr-accent); box-shadow:0 1px 3px rgba(0,0,0,.4); }
+		.pr-card input[type=range]::-moz-range-track { height:4px; border-radius:2px; background:var(--pr-line); }
+		.pr-card input[type=range]::-moz-range-thumb { width:12px; height:12px; border-radius:50%; background:#fff; border:2px solid var(--pr-accent); }
+		.pr-card input[type=number], .pr-card select { background:var(--pr-bg-2); color:var(--pr-text); border:1px solid var(--pr-line);
+		           border-radius:6px; padding:4px 6px; font:12.5px var(--pr-font); outline:none; }
+		.pr-card input[type=number]:focus, .pr-card select:focus { border-color:var(--pr-accent); }
+		.pr-num { width:58px; text-align:right; }
+		.pr-seg { display:flex; margin-top:6px; background:var(--pr-bg-2); border:1px solid var(--pr-line); border-radius:7px; padding:2px; }
+		.pr-seg label { flex:1; text-align:center; padding:4px 0; border-radius:5px; cursor:pointer; color:var(--pr-muted); font-size:12.5px; }
+		.pr-seg input { display:none; }
+		.pr-seg label:has(input:checked) { background:var(--pr-accent-2); color:#fff; }
+		.pr-btn { background:var(--pr-bg-2); color:var(--pr-text); border:1px solid var(--pr-line); border-radius:6px;
+		          padding:5px 10px; font:12.5px var(--pr-font); cursor:pointer; margin:8px 6px 0 0; }
+		.pr-btn:hover { border-color:#3a4554; background:#202833; }
+		.pr-btn:disabled { opacity:.4; cursor:default; }
+		.pr-btn.main { background:var(--pr-accent-2); border-color:var(--pr-accent-2); color:#fff; font-weight:600; }
+		.pr-btn.main:hover { background:#1d4ed8; }
+		.pr-btn.rec { background:var(--pr-danger); border-color:var(--pr-danger); color:#fff; }
+		.pr-grid { display:grid; grid-template-columns:auto 1fr; gap:6px 10px; align-items:center; margin-top:10px; }
+		.pr-grid select { width:100%; }
+		.pr-check { display:flex; align-items:center; gap:6px; margin-top:10px; color:var(--pr-text); cursor:pointer; }
+		.pr-check input { accent-color:var(--pr-accent); }
+		.pr-div { border-top:1px solid var(--pr-line); margin:14px -14px 0; }
+		#vid_status { color:var(--pr-muted); font-size:11.5px; margin-top:10px; min-height:1em; }
+		body.vid-capturing #potree_render_area { outline:2px solid var(--pr-danger); }
+
+		/* ---- bal oldali menü ---- */
+		#potree_sidebar_container { font-family:var(--pr-font) !important; --bg-color:#11151b; --bg-color-2:#1a2029;
+		           --bg-light-color:#1a2029; --bg-dark-color:#0d1015; --font-color:#c9d2dd; --font-color-2:#dde3ea;
+		           --color-0:#11151b; --color-1:#2a323e; --color-2:#232a35; --color-3:#2563eb; --color-4:#3b82f6;
+		           border-right:1px solid var(--pr-line); }
+		#potree_sidebar_container * { font-family:var(--pr-font) !important; }
+		#sidebar_header, #menu_about, #menu_about + div { display:none !important; }
+		#potree_menu { margin-top:0; }
+		.accordion > h3 { background:#161b22 !important; border:none !important; border-bottom:1px solid var(--pr-line) !important;
+		           border-radius:0 !important; padding:11px 16px !important; margin:0 !important; text-shadow:none !important;
+		           font-size:11.5px !important; font-weight:600 !important; letter-spacing:.09em; text-transform:uppercase; color:#c9d2dd !important; }
+		.accordion > h3:hover { background:#1a2029 !important; }
+		.accordion-content, .accordion > div { background:#11151b !important; }
+		.pv-menu-list { color:#dde3ea; font-size:13px; }
+		.divider { color:var(--pr-muted) !important; font-size:10.5px !important; font-weight:600; letter-spacing:.09em;
+		           text-transform:uppercase; margin:16px 0 6px !important; }
+		.divider::before, .divider::after { border-color:var(--pr-line) !important; background:var(--pr-line) !important; }
+		#potree_sidebar_container .ui-slider { background:var(--pr-line) !important; border:none !important; height:4px !important; border-radius:2px; margin-top:8px; }
+		#potree_sidebar_container .ui-slider .ui-slider-handle { width:14px !important; height:14px !important; top:-5px !important;
+		           border-radius:50% !important; background:#fff !important; border:2px solid var(--pr-accent) !important; cursor:pointer; }
+		#potree_sidebar_container .ui-slider-range { background:var(--pr-accent) !important; }
+		#potree_sidebar_container input[type=checkbox] { accent-color:var(--pr-accent); }
+		#potree_sidebar_container .ui-button, #potree_sidebar_container .ui-checkboxradio-label {
+		           background:#1a2029 !important; color:#c9d2dd !important; border:1px solid var(--pr-line) !important;
+		           font-size:12.5px !important; text-shadow:none !important; box-shadow:none !important; }
+		#potree_sidebar_container .ui-state-active, #potree_sidebar_container .ui-checkboxradio-checked {
+		           background:var(--pr-accent-2) !important; border-color:var(--pr-accent-2) !important; color:#fff !important; }
+		#potree_sidebar_container a { color:#93b4f5; }
+		.potree_menu_toggle { filter:drop-shadow(0 1px 3px rgba(0,0,0,.6)); opacity:.9; }
 	</style>
 </head>
 <body>
 	<div id="hint">
-		<div>Ha ezt a szöveget látod, a nézet nem tudott elindulni.<br><br>
-		Nyisd meg a mappában lévő <b>Megnyitas.bat</b> (vagy <b>PontfelhoNezo.exe</b>) fájlt –<br>
-		a böngésző közvetlenül, fájlként megnyitva nem tudja betölteni a pontfelhőt.</div>
+		<div>A nézet nem indult el.<br>Indítás: <b>Megnyitas.bat</b></div>
 	</div>
 
 	<script src="./libs/jquery/jquery-3.1.1.min.js"></script>
@@ -74,85 +124,83 @@
 		<div id="potree_sidebar_container"></div>
 	</div>
 	<div id="pr_side">
-	<div id="pr_panel">
-		<b class="t" id="pr_toggle" title="Kattints az összecsukáshoz">⚙ Megjelenítés ▾</b>
+	<div id="pr_panel" class="pr-card">
+		<div class="pr-head" id="pr_toggle"><span>Megjelenítés</span><i class="chev"></i></div>
 		<div class="body">
-			<label>Megjelenített pontok (pontkeret):</label>
-			<div class="row">
+			<div class="pr-field">
+				<div class="pr-lbl"><span>Pontkeret</span>
+					<span class="pr-val"><input type="number" class="pr-num" id="pr_budget_n" min="0.5" max="30" step="0.5"> M</span></div>
 				<input type="range" id="pr_budget" min="0.5" max="30" step="0.1">
-				<input type="number" id="pr_budget_n" min="0.5" max="30" step="0.5"> M
+				<div id="pr_stat" class="pr-meta"></div>
 			</div>
-			<div id="pr_stat" class="note"></div>
-			<div id="pr_gpu" class="note"></div>
-			<label>Pontméret: <span id="pr_size_v"></span></label>
-			<input type="range" id="pr_size" min="0.1" max="5" step="0.05">
-			<label>Max. pontméret: <span id="pr_max_v"></span> képpont</label>
-			<input type="range" id="pr_max" min="2" max="50" step="1"
-			       title="A kamerához közeli vagy magányos (zaj)pontok adaptív módban nagy, elmosódott foltokká nőhetnek – ez korlátozza a méretüket">
-			<label>Közeli vágás: <span id="pr_near_v"></span></label>
-			<input type="range" id="pr_near" min="0" max="5" step="0.1"
-			       title="A kamerához ennél közelebbi pontok nem látszanak – a közvetlenül a kamera előtti tárgyak és zajpontok ne takarják el a képet">
-			<label>Méretezés:</label>
-			<div class="modes">
-				<label><input type="radio" name="pr_mode" value="adaptive"> Adaptív</label>
-				<label><input type="radio" name="pr_mode" value="fixed"> Fix (képpont)</label>
+			<div class="pr-field">
+				<div class="pr-lbl"><span>Pontméret</span><span class="pr-val" id="pr_size_v"></span></div>
+				<input type="range" id="pr_size" min="0.1" max="5" step="0.05">
 			</div>
-			<button id="pr_reset">Alaphelyzet</button>
-			<div class="note">Több pont = részletesebb, de lassabb (a videokártyától függ).
-			Adaptív módban a pontok kevés betöltött pontnál nagyobbak, hogy ne legyen lyukas a kép –
-			ilyenkor a pontméretet itt csökkentheted, vagy válts Fix módra.</div>
+			<div class="pr-field">
+				<div class="pr-lbl"><span>Max. pontméret</span><span class="pr-val"><span id="pr_max_v"></span> px</span></div>
+				<input type="range" id="pr_max" min="2" max="50" step="1">
+			</div>
+			<div class="pr-field">
+				<div class="pr-lbl"><span>Közeli vágás</span><span class="pr-val" id="pr_near_v"></span></div>
+				<input type="range" id="pr_near" min="0" max="5" step="0.1">
+			</div>
+			<div class="pr-field">
+				<div class="pr-lbl"><span>Méretezés</span></div>
+				<div class="pr-seg">
+					<label><input type="radio" name="pr_mode" value="adaptive">Adaptív</label>
+					<label><input type="radio" name="pr_mode" value="fixed">Fix</label>
+				</div>
+			</div>
+			<button id="pr_reset" class="pr-btn">Alaphelyzet</button>
+			<div id="pr_gpu" class="pr-meta"></div>
 		</div>
 	</div>
-	<div id="vid_panel" class="closed">
-		<b class="t" id="vid_toggle" title="Kattints a kinyitáshoz">🎬 Videó (MP4) ▾</b>
+	<div id="vid_panel" class="pr-card closed">
+		<div class="pr-head" id="vid_toggle"><span>Videó</span><i class="chev"></i></div>
 		<div class="body">
-			<div class="grid">
+			<div class="pr-grid">
 				<span>Felbontás</span>
 				<select id="vid_res">
 					<option value="native">Natív</option>
-					<option value="1920x1080">1920 × 1080 (Full HD)</option>
-					<option value="2560x1440">2560 × 1440 (QHD)</option>
-					<option value="3840x2160">3840 × 2160 (4K)</option>
+					<option value="1920x1080">1920 × 1080</option>
+					<option value="2560x1440">2560 × 1440</option>
+					<option value="3840x2160">3840 × 2160</option>
 				</select>
 				<span>Képkocka</span>
 				<select id="vid_fps"><option value="60">60 fps</option><option value="30">30 fps</option></select>
 				<span>Bitráta</span>
 				<select id="vid_bitrate">
-					<option value="25">25 Mbps (jó)</option>
-					<option value="50" selected>50 Mbps (magas)</option>
-					<option value="100">100 Mbps (nagyon magas)</option>
-					<option value="160">160 Mbps (extrém)</option>
+					<option value="25">25 Mbps</option>
+					<option value="50" selected>50 Mbps</option>
+					<option value="100">100 Mbps</option>
+					<option value="160">160 Mbps</option>
 				</select>
 			</div>
-			<h4>Képernyőfelvétel</h4>
-			<div class="grid">
-				<span>Mit vegyen fel</span>
+			<div class="pr-div"></div>
+			<div class="pr-sec">Felvétel</div>
+			<div class="pr-grid">
+				<span>Forrás</span>
 				<select id="vid_src">
-					<option value="canvas">Csak a 3D-s képet</option>
-					<option value="screen">Képernyő / ablak / fül</option>
+					<option value="canvas">3D nézet</option>
+					<option value="screen">Képernyő / ablak</option>
 				</select>
 			</div>
-			<button id="vid_rec" class="main">● Felvétel indítása</button>
-			<div class="note">Azt veszi fel, amit csinálsz, valós időben. „Képernyő” esetén a Chrome megkérdezi, mit
-			vegyen fel (ez a fül, egy ablak vagy a teljes képernyő), és a panelek is látszanak. A kész videó a
-			Letöltések mappába kerül.</div>
-			<h4>Flyover útvonalon</h4>
-			<div class="note">Állítsd be a nézetet, és add hozzá kulcspontként; ismételd meg. A program sima ívet
-			húz a pontok között, és képkockánként renderel – akkor is egyenletes, ha a gép lassan rajzol.</div>
-			<button id="vid_add">+ Kulcspont</button><button id="vid_undo">Utolsó törlése</button><button id="vid_clear">Mind</button>
-			<div class="grid">
-				<span id="vid_keys">nincs kulcspont</span><span></span>
+			<button id="vid_rec" class="pr-btn main">● Felvétel</button>
+			<div class="pr-div"></div>
+			<div class="pr-sec">Flyover</div>
+			<button id="vid_add" class="pr-btn">+ Kulcspont</button><button id="vid_undo" class="pr-btn">Visszavonás</button><button id="vid_clear" class="pr-btn">Törlés</button>
+			<div class="pr-grid">
+				<span>Kulcspontok</span><span id="vid_keys" class="pr-val">–</span>
 				<span>Időtartam</span>
-				<span><input type="number" id="vid_dur" min="2" max="3600" step="1" value="20" style="width:60px"> mp</span>
+				<span><input type="number" id="vid_dur" min="2" max="3600" step="1" value="20" class="pr-num"> mp</span>
 			</div>
-			<label style="display:block"><input type="checkbox" id="vid_ease" checked> lágy indulás és megállás</label>
-			<button id="vid_first">Ugrás az elejére</button><button id="vid_play">▶ Előnézet</button>
-			<button id="vid_render" class="main">⬇ Videó készítése</button><button id="vid_cancel" style="display:none">Megszakítás</button>
-			<div><button id="vid_save">Útvonal mentése</button><button id="vid_load">Útvonal betöltése</button>
+			<label class="pr-check"><input type="checkbox" id="vid_ease" checked>Lágy indulás és megállás</label>
+			<button id="vid_first" class="pr-btn">Ugrás az elejére</button><button id="vid_play" class="pr-btn">▶ Előnézet</button>
+			<div><button id="vid_render" class="pr-btn main">Videó készítése</button><button id="vid_cancel" class="pr-btn" style="display:none">Megszakítás</button></div>
+			<div><button id="vid_save" class="pr-btn">Útvonal mentése</button><button id="vid_load" class="pr-btn">Útvonal betöltése</button>
 			<input type="file" id="vid_file" accept=".json" style="display:none"></div>
 			<div id="vid_status"></div>
-			<div class="note">Csak a 3D-s kép kerül a videóba, a menük és panelek nem. A felvétel ideje alatt a kép
-			élesebb, de lassabb lehet; piros keret jelzi.</div>
 		</div>
 	</div>
 	</div>
@@ -180,8 +228,37 @@
 		viewer.setBackground("gradient");
 		viewer.setDescription("");
 
+		// a bal oldali menü fixen beírt (nem fordítható) feliratai magyarul
+		const HU = { "Eye-Dome-Lighting": "Mélységárnyékolás", "Background": "Háttér", "Skybox": "Égbolt",
+			"Gradient": "Színátmenet", "Black": "Fekete", "White": "Fehér", "None": "Nincs", "Other": "Egyéb",
+			"Standard": "Normál", "High Quality": "Kiváló", "Splat Quality": "Pontminőség", "Measurement": "Mérés",
+			"Show": "Mutat", "Hide": "Elrejt", "Show/Hide labels": "Feliratok", "Clipping": "Vágás",
+			"Highlight": "Kiemelés", "Inside": "Belül", "Outside": "Kívül", "Inside Any": "Bármelyikben",
+			"Inside All": "Mindegyikben", "Clip Task": "Vágás módja", "Clip Method": "Vágás feltétele",
+			"Navigation": "Navigáció", "Camera Projection": "Vetítés", "Perspective": "Perspektivikus",
+			"Orthographic": "Ortografikus", "Objects": "Objektumok", "Properties": "Tulajdonságok",
+			"Classification": "Osztályozás", "Returns": "Visszaverődések", "Point Source ID": "Pontforrás-azonosító",
+			"GPS Time": "GPS-idő", "Time:": "Idő:", "find": "Keresés", "Export": "Exportálás",
+			"Point Clouds": "Pontfelhők", "Measurements": "Mérések", "Annotations": "Jegyzetek",
+			"Other:": "Egyéb:", "Vectors": "Vektorok", "Images": "Képek" };
+		function translateSidebar(root) {
+			const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+			for (let n = w.nextNode(); n; n = w.nextNode()) {
+				const t = n.nodeValue.trim();
+				if (HU[t]) n.nodeValue = n.nodeValue.replace(t, HU[t]);
+			}
+			root.querySelectorAll("input[type=button]").forEach(b => { if (HU[b.value]) b.value = HU[b.value]; });
+		}
+
 		viewer.loadGUI(() => {
-			viewer.setLanguage("en");
+			i18n.setLng("hu", () => $("body").i18n());   // a fordítás aszinkron töltődik – utána alkalmazzuk
+			const side = document.getElementById("potree_sidebar_container");
+			translateSidebar(side);
+			$("#msaa").closest("li").hide();          // a menü második „Box” kapcsolója (élsimítás) – nem használjuk
+			new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(x => {
+				if (x.nodeType === 1) translateSidebar(x);
+				else if (x.nodeType === 3 && HU[x.nodeValue.trim()]) x.nodeValue = HU[x.nodeValue.trim()];
+			}))).observe(side, { childList: true, subtree: true });
 			$("#menu_appearance").next().show();
 			$("#menu_tools").next().show();
 			viewer.toggleSidebar();
@@ -335,7 +412,7 @@
 				let gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "";
 				gpu = gpu.replace(/^ANGLE \((.*)\)$/, "$1").replace(/\s*\(0x[0-9a-f]+\)/i, "").replace(/\s*,?\s*(?:Direct3D|D3D|OpenGL|Vulkan|vs_\d).*$/i, "");
 				const parts = gpu.split(", "); gpu = parts.length > 1 ? parts.slice(1).join(", ") : gpu;
-				if (gpu) $("#pr_gpu").text("Videokártya: " + gpu);
+				if (gpu) $("#pr_gpu").text("GPU: " + gpu);
 			} catch (e) { /* nem kritikus */ }
 			viewer.addEventListener("point_budget_changed", showBudget);  // a bal oldali csúszkával szinkronban
 			m.addEventListener?.("point_size_changed", showSize);
@@ -349,13 +426,12 @@
 				const want = pc.numVisiblePoints || 0, bud = Potree.pointBudget;
 				const vis = (pc.visibleNodes || []).reduce((n, x) => n + (x.geometryNode ? x.geometryNode.numPoints : 0), 0);
 				let why;
-				if (total && vis >= total * 0.995) why = "a teljes felhő látszik, minden pontjával";
-				else if (vis < want * 0.98) why = `töltés… (még ${fmt(want - vis)} pont jön)`;
-				else if (want >= bud * 0.97) why = "a pontkeret korlátoz: a távolabbi részek kevesebb pontot kapnak – " +
-					"emeld a keretet, vagy közelíts rá";
-				else if (Potree.numNodesLoading > 0) why = "töltés…";
-				else why = "a nézetből kilógó és a távoli részek kevesebb pontot kapnak (ez a nézet működése)";
-				$("#pr_stat").html(`Látszik: <b>${fmt(vis)}</b>` + (total ? ` / ${fmt(total)}` : "") + ` pont – ${why}.`);
+				if (total && vis >= total * 0.995) why = "teljes felhő";
+				else if (vis < want * 0.98) why = "betöltés…";
+				else if (want >= bud * 0.97) why = "pontkeret-korlát";
+				else if (Potree.numNodesLoading > 0) why = "betöltés…";
+				else why = "részletességi szint";
+				$("#pr_stat").html(`<b>${fmt(vis)}</b>` + (total ? ` / ${fmt(total)}` : "") + ` pont · ${why}`);
 			}, 500);
 			showBudget(); showSize(); showMode();
 		}

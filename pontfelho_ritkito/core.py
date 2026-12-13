@@ -31,14 +31,14 @@ INPUT_FILTER = (
     "Leica LGSX (*.lgsx *.lgs);;E57 (*.e57);;LAS/LAZ (*.las *.laz);;Minden fájl (*.*)"
 )
 OUTPUT_FORMATS = {
-    "E57 (*.e57) – Cyclone-ba importálható": ".e57",
+    "E57 (*.e57)": ".e57",
     "LAS 1.4 (*.las)": ".las",
-    "LAZ – tömörített LAS (*.laz)": ".laz",
-    "PTS – Leica ASCII (*.pts)": ".pts",
+    "LAZ (*.laz)": ".laz",
+    "PTS (*.pts)": ".pts",
     "PLY (*.ply)": ".ply",
-    "XYZ szöveg (*.xyz)": ".xyz",
-    "CSV – NX pontok, mm-ben (File › Import › Points from File) (*.csv)": ".csv",
-    "Potree webes nézet (mappa) – TruView helyett, böngészőben": "",
+    "XYZ (*.xyz)": ".xyz",
+    "CSV – pontok, mm (*.csv)": ".csv",
+    "Webes nézet (mappa)": "",
 }
 
 NX_CSV_WARN = 100_000  # ennél több pont az NX-ben már nagyon lassú (minden pont külön objektum)
@@ -825,7 +825,7 @@ def potree_dir() -> Path:
     for c in candidates:
         if (c / "converter" / "PotreeConverter.exe").exists():
             return c
-    raise FileNotFoundError("Nem találhatók a Potree erőforrások (PotreeConverter).")
+    raise FileNotFoundError("Hiányzó programösszetevő: nézet-konverter.")
 
 
 def potree_target_status(path: str) -> str:
@@ -849,7 +849,7 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
     out = Path(outdir)
     status = potree_target_status(outdir)
     if status == "foreign":
-        raise RuntimeError(f"A célmappa nem üres, és nem korábbi Potree nézet:\n{outdir}")
+        raise RuntimeError(f"A célmappa nem üres, és nem nézetmappa:\n{outdir}")
     if status == "ours":
         # előbb átnevezzük: ha a nézet még fut (zárolt fájlok), semmi nem törlődik félúton
         old = out.with_name(out.name + ".regi_torlendo")
@@ -857,8 +857,8 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
         try:
             out.rename(old)
         except OSError:
-            raise RuntimeError("A korábbi nézet nem írható felül, mert még fut. "
-                               "Zárd be a „Pontfelhő nézet” ablakát, és próbáld újra.") from None
+            raise RuntimeError("A korábbi nézet használatban van. "
+                               "Zárd be, és próbáld újra.") from None
         shutil.rmtree(old, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
     title = title or out.name
@@ -879,9 +879,9 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
             tail = (tail + [line.rstrip()])[-15:]
             m = re.match(r"\[(\d+)%", line)
             if m:
-                p(0.1 + 0.8 * int(m.group(1)) / 100, f"Potree konvertálás: {m.group(1)}%")
+                p(0.1 + 0.8 * int(m.group(1)) / 100, f"Nézet konvertálása: {m.group(1)}%")
         if proc.wait() != 0 or not (out / "pointcloud" / "metadata.json").exists():
-            raise RuntimeError("A PotreeConverter hibával leállt:\n" + "\n".join(tail))
+            raise RuntimeError("A nézet-konverzió hibával leállt:\n" + "\n".join(tail))
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 

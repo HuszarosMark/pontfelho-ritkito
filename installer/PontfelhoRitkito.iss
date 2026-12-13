@@ -1,6 +1,6 @@
 ; Inno Setup telepítő – Pontfelhő Ritkító
 #define AppName "Pontfelhő Ritkító"
-#define AppVersion "1.7.1"
+#define AppVersion "1.7.2"
 #define AppExe "PontfelhoRitkito.exe"
 
 [Setup]
@@ -8,6 +8,12 @@ AppId={{6B0E8F43-2C1D-4E7A-9A51-6E2B4C8D9F10}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher="HuszarosMark"
+AppCopyright=Copyright (c) 2026 HuszarosMark · Potree (c) 2011-2020 Markus Schütz (BSD-2-Clause)
+VersionInfoCompany=HuszarosMark
+VersionInfoCopyright=Copyright (c) 2026 HuszarosMark
+VersionInfoProductName={#AppName}
+VersionInfoVersion={#AppVersion}
+InfoBeforeFile=..\build\jogi_informaciok.txt
 DefaultDirName={autopf}\PontfelhoRitkito
 DefaultGroupName={#AppName}
 UninstallDisplayIcon={app}\{#AppExe}
@@ -36,6 +42,7 @@ Name: "firewall"; Description: "Tűzfal-kivétel a hálózati szerver üzemhez (
 Source: "..\dist\PontfelhoRitkito\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
+Name: "{autoprograms}\{#AppName} – licencek"; Filename: "{app}\licenses\HARMADIK_FELEK.txt"
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 

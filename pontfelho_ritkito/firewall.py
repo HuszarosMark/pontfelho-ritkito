@@ -24,8 +24,8 @@ from PySide6.QtWidgets import (
 
 from . import server as netsrv
 
-MODES = [("program_port", "Program ÉS port (a legszűkebb)"), ("port", "Csak port (bármely program)"),
-         ("program", "Csak program (bármely port)")]
+MODES = [("program_port", "Program és port"), ("port", "Csak port"),
+         ("program", "Csak program")]
 PROFILES = [("domain", "Tartományi"), ("private", "Magán"), ("public", "Nyilvános")]
 NETSH = r"%SystemRoot%\System32\netsh.exe"
 
@@ -48,11 +48,11 @@ def build_commands(name: str, mode: str, program: str, port: int, profiles: list
     add.append(f"localip={localip.strip() or 'any'}")
     add += ["enable=yes", 'description="Pontfelho Ritkito halozati szerver (bejovo HTTP)"']
     return "\r\n".join([
-        "rem A korábbi, azonos nevű szabály(ok) törlése (ha nincs ilyen, a hibaüzenet ártalmatlan):",
+        "rem Azonos nevű korábbi szabály törlése",
         f"{NETSH} advfirewall firewall delete rule name={q(name)} dir=in",
-        "rem Új bejövő engedélyező szabály:",
+        "rem Bejövő szabály létrehozása",
         " ".join(add),
-        "rem Ellenőrzés:",
+        "rem Ellenőrzés",
         f"{NETSH} advfirewall firewall show rule name={q(name)} verbose",
     ])
 
@@ -74,7 +74,7 @@ def run_elevated(script: str) -> tuple[bool, str]:
               lpFile=os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe"),
               lpParameters=f'/d /c ""{cmd}" > "{out}" 2>&1"', nShow=0)
     if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(sei)) or not sei.hProcess:
-        return False, "Nem futott le: a rendszergazdai jóváhagyás elmaradt vagy nem engedélyezett."
+        return False, "Nem futott le: a rendszergazdai jóváhagyás elmaradt."
     ctypes.windll.kernel32.WaitForSingleObject(sei.hProcess, 120_000)
     ctypes.windll.kernel32.CloseHandle(sei.hProcess)
     try:
@@ -101,20 +101,13 @@ class _Done(QObject):
 class FirewallDialog(QDialog):
     def __init__(self, parent, port: int):
         super().__init__(parent)
-        self.setWindowTitle("Tűzfal és hálózat – Pontfelhő Ritkító szerver")
-        self.resize(860, 760)
+        self.setWindowTitle("Tűzfal és hálózat")
+        self.resize(820, 680)
         self.cfg = netsrv.load_config()
         self._manual = False
         lay = QVBoxLayout(self)
 
-        info = QLabel(
-            "<b>Mit állít a program:</b> egy <b>bejövő, engedélyező</b> szabályt a <b>Windows Defender tűzfal helyi "
-            "tárolójában</b> (ugyanaz, mint a <i>wf.msc › Bejövő szabályok</i>; a <i>netsh advfirewall</i> paranccsal). "
-            "Csak TCP-t enged, csak a megadott feltételekkel, rendszergazdai jóváhagyással.<br>"
-            "<b>Vállalati gépen:</b> ha a tűzfalat csoportházirend (GPO / Intune) kezeli, a helyi szabály hatástalan "
-            "lehet (<i>„Helyi tűzfalszabályok egyesítése: Nem”</i>). Ilyenkor a lenti paramétereket vagy parancsot add át "
-            "az informatikának. A szerver kimenő kapcsolatot nem igényel.")
-        info.setWordWrap(True)
+        info = QLabel("<b>Cél:</b> Windows Defender tűzfal · helyi tároló · bejövő szabály (TCP, engedélyezés)")
         info.setTextFormat(Qt.RichText)
         lay.addWidget(info)
 
@@ -122,15 +115,10 @@ class FirewallDialog(QDialog):
         g.setHorizontalSpacing(10)
         row = 0
 
-        def add(label, w, hint=""):
+        def add(label, w):
             nonlocal row
-            g.addWidget(QLabel(label), row, 0, Qt.AlignTop)
+            g.addWidget(QLabel(label), row, 0)
             g.addWidget(w, row, 1)
-            if hint:
-                h = QLabel(hint)
-                h.setObjectName("muted")
-                h.setWordWrap(True)
-                g.addWidget(h, row, 2)
             row += 1
 
         addrs = netsrv.local_addresses()
@@ -138,23 +126,22 @@ class FirewallDialog(QDialog):
         self.bind.setEditable(True)
         self.bind.addItems(["0.0.0.0"] + addrs + ["127.0.0.1"])
         self.bind.setCurrentText(self.cfg.get("bind") or "0.0.0.0")
-        add("Szerver figyelő címe", self.bind,
-            "0.0.0.0 = minden hálózati kártyán. Több hálózatos (pl. IoT + irodai) gépen válaszd annak a kártyának "
-            "a címét, amelyiken a klienseknek el kell érniük. (A szerverbeállítás része, újraindításkor lép életbe.)")
+        add("Figyelő cím", self.bind)
         self.name = QLineEdit(self.cfg.get("fw_name") or "Pontfelho Ritkito szerver")
-        add("Szabály neve", self.name, "Ezen a néven látszik a wf.msc-ben; az azonos nevű régi szabályt lecseréli.")
+        add("Szabály neve", self.name)
         self.mode = QComboBox()
         for k, t in MODES:
             self.mode.addItem(t, k)
         self.mode.setCurrentIndex(max(0, self.mode.findData(self.cfg.get("fw_mode", "program_port"))))
-        add("Szűrés", self.mode, "Program ÉS port: csak ez a program, csak ezen a porton fogadhat kapcsolatot.")
+        add("Szűrés", self.mode)
         self.program = QLineEdit(program_path())
-        add("Program (program=)", self.program, "A figyelő folyamat: a telepített PontfelhoRitkito.exe.")
+        add("Program", self.program)
         self.port = QSpinBox()
         self.port.setRange(1, 65535)
         self.port.setValue(port)
-        add("Helyi port (localport=)", self.port, "A szerver kártyán beállított port.")
+        add("Helyi port", self.port)
         pw = QHBoxLayout()
+        pw.setSpacing(18)
         self.prof = {}
         for k, t in PROFILES:
             c = QCheckBox(t)
@@ -162,30 +149,24 @@ class FirewallDialog(QDialog):
             self.prof[k] = c
             pw.addWidget(c)
         pw.addStretch(1)
-        g.addWidget(QLabel("Hálózati profil (profile=)"), row, 0)
+        g.addWidget(QLabel("Profil"), row, 0)
         g.addLayout(pw, row, 1)
-        h = QLabel("Az IoT / nem azonosított hálózatokat a Windows gyakran „Nyilvános”-nak sorolja be – ilyenkor "
-                   "vagy jelöld be a Nyilvánost (és szűkítsd a távoli címeket), vagy sorold át a hálózatot.")
-        h.setObjectName("muted")
-        h.setWordWrap(True)
-        g.addWidget(h, row, 2)
         row += 1
         self.remote = QLineEdit(self.cfg.get("fw_remoteip") or "LocalSubnet")
-        add("Távoli címek (remoteip=)", self.remote,
-            "Kik csatlakozhatnak. Pl.: LocalSubnet · 10.20.0.0/16 · 192.168.5.10-192.168.5.60 · több vesszővel · any")
+        add("Távoli címek", self.remote)
         self.local = QComboBox()
         self.local.setEditable(True)
         self.local.addItems(["any"] + addrs)
         self.local.setCurrentText(self.cfg.get("fw_localip") or "any")
-        add("Helyi cím (localip=)", self.local, "Melyik saját címre érkező kapcsolatot engedje (any = mindegyik).")
-        g.setColumnStretch(1, 2)
-        g.setColumnStretch(2, 3)
+        add("Helyi cím", self.local)
+        g.setColumnStretch(1, 1)
+        self.remote.setPlaceholderText("LocalSubnet · 10.20.0.0/16 · 192.168.5.10-192.168.5.60 · any")
         lay.addLayout(g)
 
         hl = QHBoxLayout()
-        hl.addWidget(QLabel("<b>A végrehajtandó parancsok</b> (rendszergazdaként futnak; kézzel is átírhatók):"))
+        hl.addWidget(QLabel("<b>Parancsok</b>"))
         hl.addStretch(1)
-        b_regen = QPushButton("Újragenerálás a mezőkből")
+        b_regen = QPushButton("Újragenerálás")
         b_regen.clicked.connect(lambda: self._regen(force=True))
         hl.addWidget(b_regen)
         lay.addLayout(hl)
@@ -199,21 +180,21 @@ class FirewallDialog(QDialog):
         self.lbl_manual.setObjectName("muted")
         lay.addWidget(self.lbl_manual)
 
-        lay.addWidget(QLabel("<b>Eredmény / jelenlegi állapot</b>"))
+        lay.addWidget(QLabel("<b>Eredmény</b>"))
         self.out = QPlainTextEdit()
         self.out.setReadOnly(True)
         self.out.setFont(mono)
         lay.addWidget(self.out, 1)
 
         br = QHBoxLayout()
-        b_q = QPushButton("Jelenlegi szabály lekérdezése")
+        b_q = QPushButton("Lekérdezés")
         b_q.clicked.connect(self._query)
-        b_c = QPushButton("Parancsok másolása")
+        b_c = QPushButton("Másolás")
         b_c.clicked.connect(lambda: (QGuiApplication.clipboard().setText(self.cmds.toPlainText()),
-                                     self.out.setPlainText("A parancsok a vágólapon vannak.")))
+                                     self.out.setPlainText("Vágólapra másolva.")))
         b_del = QPushButton("Szabály törlése")
         b_del.clicked.connect(self._delete)
-        self.b_run = QPushButton("Végrehajtás rendszergazdaként")
+        self.b_run = QPushButton("Végrehajtás (rendszergazda)")
         self.b_run.setObjectName("primary")
         self.b_run.clicked.connect(self._run)
         b_close = QPushButton("Bezárás")
@@ -246,19 +227,18 @@ class FirewallDialog(QDialog):
 
     def _regen(self, force=False):
         if self._manual and not force:
-            self.lbl_manual.setText("⚠ A parancsokat kézzel módosítottad – a mezők változása nem írja felül. "
-                                    "„Újragenerálás a mezőkből” visszaállítja.")
+            self.lbl_manual.setText("Kézzel módosítva")
             return
         self._setting = True
         self.cmds.setPlainText(build_commands(**self._params()))
         self._setting = False
         self._manual = False
-        self.lbl_manual.setText("A parancs a mezőkből készült. Ha átírod, pontosan az átírt szöveg fut le.")
+        self.lbl_manual.setText("")
 
     def _edited(self):
         if not getattr(self, "_setting", False):
             self._manual = True
-            self.lbl_manual.setText("⚠ Kézzel módosított parancsok – pontosan ez fut le.")
+            self.lbl_manual.setText("Kézzel módosítva")
 
     def _save(self):
         p = self._params()
@@ -275,7 +255,7 @@ class FirewallDialog(QDialog):
 
     def _start(self, script: str, what: str):
         self.b_run.setEnabled(False)
-        self.out.setPlainText(what + " – várakozás a rendszergazdai jóváhagyásra (UAC)…")
+        self.out.setPlainText(what + "…")
         threading.Thread(target=lambda: self._done.sig.emit(*run_elevated(script)), daemon=True).start()
 
     def _run(self):
@@ -284,8 +264,8 @@ class FirewallDialog(QDialog):
             QMessageBox.warning(self, "Tűzfal", "Jelölj be legalább egy hálózati profilt.")
             return
         if not self._manual and "public" in p["profiles"] and p["remoteip"].strip().lower() == "any":
-            if QMessageBox.question(self, "Tűzfal", "Nyilvános profilon bárhonnan (any) engedélyezed a kapcsolatot. "
-                                    "Biztosan így akarod?") != QMessageBox.Yes:
+            if QMessageBox.question(self, "Tűzfal", "Nyilvános profil, korlátozás nélküli távoli címek. "
+                                    "Folytatod?") != QMessageBox.Yes:
                 return
         self._save()
         self._start(self.cmds.toPlainText(), "Végrehajtás")
@@ -300,7 +280,7 @@ class FirewallDialog(QDialog):
         self.b_run.setEnabled(True)
         self.out.setPlainText(("" if ok else "HIBA: ") + text)
         if ok:
-            self.out.appendPlainText("\n--- Jelenlegi állapot ---\n" + query_rule(self.name.text().strip()))
+            self.out.appendPlainText("\n--- Állapot ---\n" + query_rule(self.name.text().strip()))
 
     def accept(self):
         self._save()

@@ -204,7 +204,7 @@ class MainWindow(QMainWindow):
         tbox.setSpacing(0)
         t = QLabel("Pontfelhő Ritkító")
         t.setObjectName("appTitle")
-        sub = QLabel("Pontfelhő ritkítás, böngészős nézet és STL háló – LGSX, E57, LAS/LAZ, PTS, PLY")
+        sub = QLabel("Pontfelhő-feldolgozás, webes nézet és STL háló")
         sub.setObjectName("muted")
         tbox.addWidget(t)
         tbox.addWidget(sub)
@@ -235,7 +235,7 @@ class MainWindow(QMainWindow):
         c1 = self._card(left, "1", "Forrás")
         r = QHBoxLayout()
         self.in_path = QLineEdit()
-        self.in_path.setPlaceholderText("Válassz pontfelhőt: LGSX, E57, LAS/LAZ, PTS, PLY, XYZ …")
+        self.in_path.setPlaceholderText("LGSX, E57, LAS/LAZ, PTS, PLY, XYZ")
         b_in = QPushButton("Tallózás…")
         b_in.clicked.connect(self.pick_input)
         r.addWidget(self.in_path, 1)
@@ -243,20 +243,18 @@ class MainWindow(QMainWindow):
         c1.addLayout(r)
         r = QHBoxLayout()
         r.addStretch(1)
-        self.b_load = QPushButton("Beolvasás és sűrűség mérése")
+        self.b_load = QPushButton("Beolvasás")
         self.b_load.setObjectName("primary")
         self.b_load.clicked.connect(self.load)
         r.addWidget(self.b_load)
         c1.addLayout(r)
-        self.lbl_info = self._muted("Még nincs beolvasott fájl.")
+        self.lbl_info = self._muted("Nincs beolvasott fájl.")
         self.lbl_info.setTextInteractionFlags(Qt.TextSelectableByMouse)
         c1.addWidget(self.lbl_info)
 
         # 2. tisztítás: lebegő pontok
-        cc = self._card(left, "2", "Tisztítás (nem kötelező)")
-        self.chk_sparse = QCheckBox("Ritka területek törlése – ahol a pontsűrűség jóval kisebb a jellemzőnél")
-        self.chk_sparse.setToolTip("Zajfátyol, üvegen/tükrön át mért pontok, a szélek ritka szóródása. Vigyázat: "
-                                   "a szkennertől távoli részek természetesen ritkábbak – kis küszöbbel kezdd.")
+        cc = self._card(left, "2", "Tisztítás")
+        self.chk_sparse = QCheckBox("Ritka területek törlése")
         cc.addWidget(self.chk_sparse)
         r = QHBoxLayout()
         r.addSpacing(22)
@@ -265,11 +263,10 @@ class MainWindow(QMainWindow):
         self.sparse_frac.setRange(1, 90)
         self.sparse_frac.setValue(10)
         self.sparse_frac.setMaximumWidth(220)
-        self.sparse_frac.setToolTip("Az a pont törlődik, amelynek környezetében a pontsűrűség kisebb, mint a "
-                                    "felhő jellemző (medián) sűrűségének ennyi százaléka.")
+        self.sparse_frac.setToolTip("Törlési küszöb a medián helyi sűrűséghez képest")
         self.lbl_sparse_frac = QLabel()
         self.sparse_frac.valueChanged.connect(
-            lambda v: self.lbl_sparse_frac.setText(f"a jellemző sűrűség {v}%-a alatt"))
+            lambda v: self.lbl_sparse_frac.setText(f"{v}%"))
         self.sparse_frac.valueChanged.emit(self.sparse_frac.value())
         r.addWidget(self.sparse_frac)
         r.addWidget(self.lbl_sparse_frac)
@@ -281,38 +278,29 @@ class MainWindow(QMainWindow):
         self.sparse_cell.setValue(0)
         self.sparse_cell.setSuffix(" cm")
         self.sparse_cell.setSpecialValueText("automatikus")
-        self.sparse_cell.setToolTip("Mekkora területen méri a sűrűséget (rácskocka; a vizsgált környezet ennek "
-                                    "kb. háromszorosa). Automatikus: kb. 200 pont jut egy pont környezetére.")
         r.addWidget(self.sparse_cell)
         r.addStretch(1)
         cc.addLayout(r)
-        self.chk_floating = QCheckBox("Lebegő pontok törlése – a falhoz, plafonhoz, padlóhoz nem kapcsolódó "
-                                      "pontok és csoportok")
+        self.chk_floating = QCheckBox("Lebegő pontok törlése")
         self.chk_floating.setChecked(True)
-        self.chk_floating.setToolTip("Por, zaj, mozgó emberek/tárgyak nyomai. Ami bármin keresztül a "
-                                     "szerkezethez ér, megmarad.")
         cc.addWidget(self.chk_floating)
         r = QHBoxLayout()
         r.addSpacing(22)
-        r.addWidget(QLabel("Kapcsolódási távolság"))
+        r.addWidget(QLabel("Kapcsolódás"))
         self.clean_link = QDoubleSpinBox()
         self.clean_link.setDecimals(1)
         self.clean_link.setRange(0.5, 200)
         self.clean_link.setValue(10.0)
         self.clean_link.setSuffix(" cm")
-        self.clean_link.setToolTip("Az ennél közelebbi pontok összetartoznak. Nagyobb érték: kevesebb valódi "
-                                   "vékony elem (kábel, cső) szakad le, de a felülethez nagyon közeli zaj megmarad.")
         r.addWidget(self.clean_link)
         r.addSpacing(12)
-        r.addWidget(QLabel("Legkisebb önálló csoport"))
+        r.addWidget(QLabel("Min. csoport"))
         self.clean_min = QSpinBox()
         self.clean_min.setRange(1, 2_000_000_000)
         self.clean_min.setSingleStep(1000)
         self.clean_min.setValue(1000)
         self.clean_min.setSuffix(" pont")
         self.clean_min.setGroupSeparatorShown(True)
-        self.clean_min.setToolTip("A szerkezethez nem kapcsolódó csoport csak akkor marad meg, ha legalább "
-                                  "ennyi pontból áll. Beolvasáskor a program javasol értéket (a felhő 0,5%-a).")
         r.addWidget(self.clean_min)
         r.addStretch(1)
         cc.addLayout(r)
@@ -321,19 +309,17 @@ class MainWindow(QMainWindow):
         self.b_clean.setEnabled(False)
         self.b_clean.clicked.connect(self.clean_floating)
         self.b_unclean = QPushButton("Visszaállítás")
-        self.b_unclean.setToolTip("A tisztítás előtti felhő visszaállítása.")
         self.b_unclean.setEnabled(False)
         self.b_unclean.clicked.connect(self.undo_clean)
         r.addWidget(self.b_clean)
         r.addWidget(self.b_unclean)
         r.addStretch(1)
         cc.addLayout(r)
-        self.lbl_clean = self._muted("Beolvasás után használható. Előbb a ritka területek, aztán a lebegő pontok "
-                                     "törlődnek. A ritkítás és az export a tisztított felhőből dolgozik.")
+        self.lbl_clean = self._muted("")
         cc.addWidget(self.lbl_clean)
 
         # 3. sűrűség + megtekintés
-        c2 = self._card(left, "3", "Új pontsűrűség")
+        c2 = self._card(left, "3", "Pontsűrűség")
         r = QHBoxLayout()
         r.addWidget(QLabel("Rácsméret"))
         self.slider = QSlider(Qt.Horizontal)
@@ -351,23 +337,18 @@ class MainWindow(QMainWindow):
         self.spin_mm.editingFinished.connect(self.spin_changed)
         r.addWidget(self.spin_mm)
         c2.addLayout(r)
-        self.lbl_target = self._muted("Beolvasás után állítható.")
+        self.lbl_target = self._muted("")
         c2.addWidget(self.lbl_target)
         r = QHBoxLayout()
-        self.b_view = QPushButton("Megnézés böngészőben")
-        self.b_view.setToolTip("A beállított rácsmérettel ritkított felhőt megnyitja a böngészőben "
-                               "(forgatás, nagyítás, mérés). Nem kell előtte menteni.")
+        self.b_view = QPushButton("Megtekintés")
         self.b_view.setEnabled(False)
         self.b_view.clicked.connect(self.view_reduced)
-        b_open_view = QPushButton("Mentett nézet megnyitása…")
-        b_open_view.setToolTip("Egy korábban „Potree webes nézet” formátumban mentett mappa megnyitása.")
+        b_open_view = QPushButton("Mentett nézet…")
         b_open_view.clicked.connect(self.open_saved_view)
         r.addWidget(self.b_view)
         r.addWidget(b_open_view)
         r.addStretch(1)
         c2.addLayout(r)
-        c2.addWidget(self._muted("A nézet csak ezen a gépen fut, semmit nem tölt fel. "
-                                 "A program bezárásakor bezárul."))
 
         # 3. exportálás
         c3 = self._card(left, "4", "Exportálás")
@@ -398,17 +379,12 @@ class MainWindow(QMainWindow):
         lp.addLayout(form)
         r = QHBoxLayout()
         r.addStretch(1)
-        self.b_save = QPushButton("Ritkított felhő mentése")
+        self.b_save = QPushButton("Mentés")
         self.b_save.setObjectName("primary")
         self.b_save.setEnabled(False)
         self.b_save.clicked.connect(self.save_cloud)
         r.addWidget(self.b_save)
         lp.addLayout(r)
-        lp.addWidget(self._muted(
-            "<b>TruView</b>: csak LGS/LGSX-et nyit meg, ezt csak a Leica Cyclone tud írni. Mentsd <b>E57</b>-be, "
-            "és a Cyclone REGISTER 360 PLUS-ból publikáld LGSX-ként. Licenc nélküli alternatíva: "
-            "<b>Potree webes nézet</b>.<br><b>NX</b>: felülethez az <b>STL háló</b> fül (File › Import › STL), "
-            "kevés ponthoz a <b>CSV</b> (File › Import › Points from File)."))
         lp.addStretch(1)
         self.tabs.addTab(tp, "Pontfelhő")
 
@@ -418,25 +394,23 @@ class MainWindow(QMainWindow):
         ls.setContentsMargins(0, 10, 0, 0)
         ls.setSpacing(10)
         r = QHBoxLayout()
-        r.addWidget(QLabel("Pontosság (megengedett eltérés)"))
+        r.addWidget(QLabel("Tűrés"))
         self.stl_tol = QDoubleSpinBox()
         self.stl_tol.setDecimals(1)
         self.stl_tol.setRange(0.5, 1000)
         self.stl_tol.setValue(10.0)
         self.stl_tol.setSuffix(" mm")
         self.stl_tol.setMinimumWidth(110)
-        self.stl_tol.setToolTip("A háló legfeljebb ennyivel térhet el a pontoktól (a pontok 95%-ánál). "
-                                "A mintavételt, a felület részletességét és a háromszögszámot a program "
-                                "ebből és a mért pontsűrűségből állítja be.")
+        self.stl_tol.setToolTip("Megengedett eltérés (95. percentilis)")
         self.stl_tol.valueChanged.connect(self.update_stl_plan)
         r.addWidget(self.stl_tol)
         r.addStretch(1)
         ls.addLayout(r)
-        self.lbl_stl_plan = self._muted("Beolvasás után a program kiszámolja a háló beállításait.")
+        self.lbl_stl_plan = self._muted("")
         ls.addWidget(self.lbl_stl_plan)
-        self.chk_origin = QCheckBox("Origóba tolás (ajánlott, főleg geodéziai koordinátáknál)")
+        self.chk_origin = QCheckBox("Origóba tolás")
         self.chk_origin.setChecked(True)
-        self.chk_mm = QCheckBox("Méter → milliméter (×1000, NX-hez és 3D nyomtatáshoz)")
+        self.chk_mm = QCheckBox("Méter → milliméter (×1000)")
         ls.addWidget(self.chk_origin)
         ls.addWidget(self.chk_mm)
         r = QHBoxLayout()
@@ -462,9 +436,16 @@ class MainWindow(QMainWindow):
         left.addStretch(1)
 
         # ---------------- jobb oszlop: áttekintés + folyamat
-        right = QVBoxLayout()
+        rscroll = QScrollArea()
+        rscroll.setWidgetResizable(True)
+        rscroll.setFrameShape(QFrame.NoFrame)
+        right_w = QWidget()
+        right_w.setObjectName("leftCol")
+        right = QVBoxLayout(right_w)
+        right.setContentsMargins(0, 0, 6, 0)
         right.setSpacing(14)
-        body.addLayout(right, 2)
+        rscroll.setWidget(right_w)
+        body.addWidget(rscroll, 2)
         co = self._card(right, "", "Áttekintés")
         g = QGridLayout()
         g.setSpacing(10)
@@ -475,7 +456,7 @@ class MainWindow(QMainWindow):
         co.addLayout(g)
         self._build_server_card(right)
         cp = self._card(right, "", "Folyamat")
-        self.lbl_status = self._muted("Válassz egy pontfelhőt a kezdéshez.")
+        self.lbl_status = self._muted("Kész.")
         cp.addWidget(self.lbl_status)
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
@@ -485,6 +466,7 @@ class MainWindow(QMainWindow):
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(500)
+        self.log.setMinimumHeight(160)
         cp.addWidget(self.log, 1)
         right.setStretch(2, 1)
 
@@ -549,7 +531,7 @@ class MainWindow(QMainWindow):
 
         def done(info):
             self.bar.setValue(0)
-            self.set_status("Kész – kattints a „Beolvasás és sűrűség mérése” gombra.")
+            self.set_status("Kész.")
             if isinstance(info, Exception):
                 self.msg("Fejléc nem olvasható: " + str(info))
                 return
@@ -557,13 +539,10 @@ class MainWindow(QMainWindow):
             for wmsg in info.warnings:
                 self.msg("Megjegyzés: " + translate_warning(wmsg))
             if info.point_count == 0:
-                self.msg("A fájlban nem található olvasható pont – ezt a változatot a beépített olvasó nem ismeri. "
-                         "Exportáld a felhőt E57-be a Cyclone-ból, és azt nyisd meg.")
+                self.msg("A fájlban nincs olvasható pont (nem támogatott változat). Használj E57 formátumot.")
             need, avail = info.point_count * 64, _free_ram()   # ~64 bájt/pont csúcs a beolvasásnál
             if avail and need > avail:
-                self.msg(f"Figyelem: a beolvasáshoz kb. {need / 2**30:.0f} GB memória kellhet, most "
-                         f"{avail / 2**30:.0f} GB szabad. Zárj be más programokat, különben a beolvasás "
-                         "lassú lehet vagy elfogyhat a memória.")
+                self.msg(f"Figyelem: szükséges memória kb. {need / 2**30:.0f} GB, szabad {avail / 2**30:.0f} GB.")
 
         self.run(job, done=done)
 
@@ -588,7 +567,7 @@ class MainWindow(QMainWindow):
         link, mp = core.default_clean_params(len(self.cloud), self.spacing)
         self.clean_link.setValue(link * 100)
         self.clean_min.setValue(mp)
-        self.lbl_clean.setText("Nincs tisztítva. A javasolt beállítások a felhő méretéből és sűrűségéből számolva.")
+        self.lbl_clean.setText("")
         pc = self.cloud
         ext = pc.xyz.max(axis=0) - pc.xyz.min(axis=0)
         s_mm = self.spacing * 1000
@@ -608,7 +587,7 @@ class MainWindow(QMainWindow):
         self.stl_tol.setValue(max(self.stl_tol.value(), round(s_mm, 1)))
         self.stl_tol.blockSignals(False)
         self.update_stl_plan()
-        self.set_status("Beolvasva. Állítsd be a rácsméretet, aztán exportálj.")
+        self.set_status("Beolvasva.")
         self.spin_mm.setRange(max(0.01, s_mm), max(s_mm * RANGE_FACTOR, 1.0))
         self.slider.blockSignals(True)
         self.slider.setValue(0)              # alapból nincs ritkítás – a felhasználó dönt
@@ -649,10 +628,9 @@ class MainWindow(QMainWindow):
                 parts.append(f"lebegő: {fmt_n(st['floating'])} pont, {fmt_n(st['removed_groups'])} csoport")
             self.lbl_clean.setText(
                 f"Törölve: <b>{fmt_n(rem)}</b> pont ({100 * rem / max(1, n0):.2f}%) – " + "; ".join(parts) +
-                f". Megmaradt: {fmt_n(len(cleaned))} pont. Nézd meg a böngészőben; ha túl sok/kevés tűnt el, "
-                "állíts a beállításokon és futtasd újra (mindig az eredetiből indul).")
+                f". Megmaradt: {fmt_n(len(cleaned))} pont.")
             self.msg("Tisztítás: " + "; ".join(parts))
-            self.set_status("Tisztítva. A ritkítás és az export már a tisztított felhőből dolgozik.")
+            self.set_status("Tisztítva.")
             self.b_unclean.setEnabled(True)
             self.bar.setValue(1000)
             if not self.is_original():
@@ -666,7 +644,7 @@ class MainWindow(QMainWindow):
         self.cloud, self.cloud_raw = self.cloud_raw, None
         self.reduced, self.reduced_voxel = None, -1
         self.t_points.setText(fmt_n(len(self.cloud)))
-        self.lbl_clean.setText("Visszaállítva a tisztítás előtti felhőre.")
+        self.lbl_clean.setText("Visszaállítva.")
         self.msg("Tisztítás visszavonva.")
         self.b_unclean.setEnabled(False)
         if not self.is_original():
@@ -680,8 +658,7 @@ class MainWindow(QMainWindow):
         self.spin_mm.blockSignals(True)
         self.spin_mm.setValue(mm)
         self.spin_mm.blockSignals(False)
-        self.lbl_target.setText(f"Rácsméret: {mm:.2f} mm (legfeljebb ≈ {fmt_n(int(1e6 / mm ** 2))} pont/m²) – "
-                                "engedd el a csúszkát az eredmény kiszámításához.")
+        self.lbl_target.setText(f"Rácsméret: {mm:.2f} mm · max. ≈ {fmt_n(int(1e6 / mm ** 2))} pont/m²")
 
     def spin_changed(self):
         if self.spacing <= 0:
@@ -700,8 +677,7 @@ class MainWindow(QMainWindow):
     def show_original(self):
         self.t_reduced.setText("–")
         self.lbl_target.setText(
-            f"Eredeti sűrűség ({self.spacing * 1000:.2f} mm átlagos pontköz) – nincs ritkítás. "
-            "Mozdítsd a csúszkát, vagy írj be nagyobb rácsméretet a ritkításhoz.")
+            f"Eredeti sűrűség · átlagos pontköz {self.spacing * 1000:.2f} mm")
 
     def preview(self):
         if self.cloud is None:
@@ -725,9 +701,8 @@ class MainWindow(QMainWindow):
             n0, n1 = len(self.cloud), len(self.reduced)
             self.t_reduced.setText(f"{fmt_n(n1)}  ({100 * n1 / max(1, n0):.1f}%)")
             self.lbl_target.setText(
-                f"Rácsméret: {v * 1000:.2f} mm → <b>{fmt_n(n1)}</b> pont "
-                f"({100 * n1 / max(1, n0):.1f}% marad, {100 * (1 - n1 / max(1, n0)):.1f}% csökkenés)<br>"
-                f"Mért átlagos pontköz: <b>{s_new * 1000:.2f} mm</b> (eredetileg {self.spacing * 1000:.2f} mm)")
+                f"Rácsméret {v * 1000:.2f} mm → <b>{fmt_n(n1)}</b> pont ({100 * n1 / max(1, n0):.1f}%) · "
+                f"átlagos pontköz <b>{s_new * 1000:.2f} mm</b>")
 
         self.run(job, done=done)
 
@@ -757,7 +732,7 @@ class MainWindow(QMainWindow):
 
     def pick_output(self):
         if self.is_potree():
-            f, _ = QFileDialog.getSaveFileName(self, "Potree nézet mappájának neve", self.out_path.text(), "Mappa (*)")
+            f, _ = QFileDialog.getSaveFileName(self, "Nézet mappája", self.out_path.text(), "Mappa (*)")
             if f:
                 self.out_path.setText(f)
             return
@@ -780,12 +755,12 @@ class MainWindow(QMainWindow):
         if self.is_potree() and path == self.out_path.text().strip():
             st = core.potree_target_status(path)
             if st == "foreign":
-                QMessageBox.warning(self, "Foglalt mappa", f"{path}\nmár létezik, és nem korábbi Potree nézet.\n"
+                QMessageBox.warning(self, "Foglalt mappa", f"{path}\nmár létezik, és nem nézetmappa.\n"
                                     "Adj meg új vagy üres mappát.")
                 return False
             if st == "ours":
                 return QMessageBox.question(self, "Felülírás",
-                                            f"{path}\nmár tartalmaz egy Potree nézetet. Felülírod?") == QMessageBox.Yes
+                                            f"{path}\nmár tartalmaz egy nézetet. Felülírod?") == QMessageBox.Yes
             return True
         if Path(path).exists():
             return QMessageBox.question(self, "Felülírás", f"{path}\nmár létezik. Felülírod?") == QMessageBox.Yes
@@ -807,10 +782,8 @@ class MainWindow(QMainWindow):
         if Path(path).suffix.lower() == ".csv":
             n = len(self.reduced) if self.reduced is not None else len(self.cloud)
             if n > core.NX_CSV_WARN and QMessageBox.question(
-                    self, "Sok pont az NX-hez",
-                    f"A ritkított felhő {fmt_n(n)} pontból áll. Az NX minden pontot külön objektumként hoz létre, "
-                    f"ezért {fmt_n(core.NX_CSV_WARN)} pont fölött nagyon lassú lehet.\n"
-                    "Növeld a rácsméretet, vagy használd az STL exportot. Így is mented?") != QMessageBox.Yes:
+                    self, "Nagy CSV",
+                    f"A felhő {fmt_n(n)} pontból áll (ajánlott legfeljebb {fmt_n(core.NX_CSV_WARN)}). Így is mented?") != QMessageBox.Yes:
                 return
 
         if self.is_potree():
@@ -822,10 +795,8 @@ class MainWindow(QMainWindow):
                 return len(r)
 
             def pdone(n):
-                self.msg(f"Potree nézet kész: {path} ({fmt_n(n)} pont). Megnyitás: Megnyitas.bat a mappában.")
-                if QMessageBox.question(self, "Potree nézet kész",
-                                        "A nézet elkészült. A mappát egyben másolhatod vagy megoszthatod; "
-                                        "a benne lévő Megnyitas.bat indítja.\n\nMegnyitod most a böngészőben?") \
+                self.msg(f"Nézet kész: {path} ({fmt_n(n)} pont)")
+                if QMessageBox.question(self, "Nézet kész", "A nézet elkészült. Megnyitod?") \
                         == QMessageBox.Yes:
                     self._start_viewer(path)
 
@@ -843,7 +814,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ megtekintés
     def _start_viewer(self, folder: str):
         self._servers.append(core.open_potree(folder, hidden=True))
-        self.msg(f"Nézet megnyitva a böngészőben: {folder}")
+        self.msg(f"Nézet megnyitva: {folder}")
 
     def _stop_preview(self):
         import shutil
@@ -864,7 +835,7 @@ class MainWindow(QMainWindow):
             if self._preview_proc is not None and self._preview_proc.poll() is None:
                 self._preview_proc.kill()
             self._preview_proc = core.open_potree(self._preview_dir, hidden=True)
-            self.msg("Előnézet újra megnyitva a böngészőben.")
+            self.msg("Előnézet megnyitva.")
             return
         self._stop_preview()
         self._preview_seq += 1
@@ -879,19 +850,17 @@ class MainWindow(QMainWindow):
         def done(n):
             self._preview_dir, self._preview_key = folder, key
             self._preview_proc = core.open_potree(folder, hidden=True)
-            self.msg(f"Előnézet megnyitva a böngészőben ({fmt_n(n)} pont, rács {key[1] * 1000:.2f} mm).")
+            self.msg(f"Előnézet megnyitva ({fmt_n(n)} pont, rács {key[1] * 1000:.2f} mm).")
 
         self.run(job, done=done)
 
     def open_saved_view(self):
         start = self.out_path.text().strip() if self.is_potree() else ""
-        d = QFileDialog.getExistingDirectory(self, "Mentett Potree nézet mappája", start)
+        d = QFileDialog.getExistingDirectory(self, "Nézet mappája", start)
         if not d:
             return
         if not core.is_potree_view(d):
-            QMessageBox.warning(self, "Nem Potree nézet",
-                                f"{d}\nnem Potree nézet mappa.\n\nVálaszd ki azt a mappát, amit a program a "
-                                "„Potree webes nézet (mappa)” formátummal mentett (benne van a Megnyitas.bat).")
+            QMessageBox.warning(self, "Nem nézetmappa", f"{d}\nnem a program által mentett nézet.")
             return
         self._start_viewer(d)
 
@@ -903,9 +872,8 @@ class MainWindow(QMainWindow):
             self.hide()
             if not getattr(self, "_tray_told", False):
                 self._tray_told = True
-                self._tray.showMessage("Pontfelhő Ritkító", "A hálózati szerver tovább fut. Leállítás: "
-                                       "jobb klikk a tálcaikonon › Szerver leállítása és kilépés.",
-                                       QSystemTrayIcon.Information, 6000)
+                self._tray.showMessage("Pontfelhő Ritkító", "A hálózati szerver fut.",
+                                       QSystemTrayIcon.Information, 4000)
             return
         if self._srv_want:
             self.stop_server()
@@ -929,10 +897,8 @@ class MainWindow(QMainWindow):
         pl = core.plan_stl(len(self.cloud), self.spacing, self.stl_tol.value() / 1000)
         mins = pl["seconds"] / 60
         t = "kevesebb mint 1 perc" if mins < 1 else (f"≈ {mins:.0f} perc" if mins < 90 else f"≈ {mins / 60:.1f} óra")
-        txt = (f"Automatikus beállítás: mintavétel <b>{pl['voxel'] * 1000:.1f} mm</b>-es rácson · "
-               f"≈ {fmt_n(pl['points'])} munkapont · {pl['tiles']} csempe · várható idő: <b>{t}</b>.<br>"
-               "A háromszögszámot a program úgy választja meg, hogy a pontok 95%-a a tűrésen belül maradjon, "
-               "és ezt a végén meg is méri.")
+        txt = (f"Mintavétel {pl['voxel'] * 1000:.1f} mm · ≈ {fmt_n(pl['points'])} pont · "
+               f"{pl['tiles']} csempe · várható idő: <b>{t}</b>")
         for w in pl["warnings"]:
             txt += f"<br><span style='color:#b45309'>⚠ {w}</span>"
         self.lbl_stl_plan.setText(txt)
@@ -981,7 +947,8 @@ class MainWindow(QMainWindow):
         cs.addWidget(self.lbl_srv)
         cfg = netsrv.load_config()
         g = QGridLayout()
-        g.setHorizontalSpacing(8)
+        g.setHorizontalSpacing(10)
+        g.setVerticalSpacing(8)
         g.addWidget(QLabel("Port"), 0, 0)
         self.srv_port = QSpinBox()
         self.srv_port.setRange(1024, 65535)
@@ -994,7 +961,7 @@ class MainWindow(QMainWindow):
         g.addWidget(QLabel("Mappa"), 2, 0)
         r = QHBoxLayout()
         self.srv_lib = QLineEdit(cfg.get("library") or "")
-        self.srv_lib.setPlaceholderText("Megosztott mappa: ide kerülnek a fájlok és a nézetek")
+        self.srv_lib.setPlaceholderText("Megosztott mappa")
         b = QPushButton("…")
         b.setFixedWidth(36)
         b.clicked.connect(self._pick_srv_lib)
@@ -1002,22 +969,22 @@ class MainWindow(QMainWindow):
         r.addWidget(b)
         g.addLayout(r, 2, 1)
         g.setColumnStretch(1, 1)
+        for wdg in (self.srv_port, self.srv_pw, self.srv_lib, b):
+            wdg.setMinimumHeight(34)
         cs.addLayout(g)
-        self.srv_auto = QCheckBox("A program indulásakor a szerver is induljon el")
+        self.srv_auto = QCheckBox("Automatikus indítás")
         self.srv_auto.setChecked(bool(cfg.get("autostart", True)))
-        self.srv_dl = QCheckBox("A kliensek letölthetik a fájlokat")
+        self.srv_dl = QCheckBox("Letöltés engedélyezése")
         self.srv_dl.setChecked(bool(cfg.get("allow_download")))
         cs.addWidget(self.srv_auto)
         cs.addWidget(self.srv_dl)
         r = QHBoxLayout()
-        self.b_srv_start = QPushButton("Szerver indítása")
+        self.b_srv_start = QPushButton("Indítás")
         self.b_srv_start.setObjectName("primary")
         self.b_srv_start.clicked.connect(self.start_server)
         self.b_srv_stop = QPushButton("Leállítás")
         self.b_srv_stop.clicked.connect(self.stop_server)
         b_fw = QPushButton("Tűzfal / hálózat…")
-        b_fw.setToolTip("A Windows tűzfal bejövő szabálya (pontos parancsokkal, kézzel szerkeszthetően) "
-                        "és a szerver figyelő címe.")
         b_fw.clicked.connect(self._open_firewall)
         r.addWidget(self.b_srv_start)
         r.addWidget(self.b_srv_stop)
@@ -1053,7 +1020,7 @@ class MainWindow(QMainWindow):
         cfg = netsrv.load_config()
         if netsrv.server_alive():
             self._srv_want = True        # egy korábbi indításból még fut: átvesszük a felügyeletét
-            self.msg("A hálózati szerver már fut – a program átvette a felügyeletét.")
+            self.msg("Hálózati szerver: fut.")
         elif cfg.get("autostart") and not netsrv.config_problem(cfg):
             self._launch_server()
         self._update_server_ui()
@@ -1094,8 +1061,7 @@ class MainWindow(QMainWindow):
             self._kill_server()
         port = self.srv_port.value()
         if not netsrv.port_free(port, netsrv.load_config().get("bind") or "0.0.0.0"):
-            QMessageBox.warning(self, "Hálózati szerver", f"A {port}-as portot már használja egy másik program. "
-                                                          "Válassz másik portot.")
+            QMessageBox.warning(self, "Hálózati szerver", f"A {port}. port foglalt.")
             return
         self._srv_restarts = []
         self._launch_server()
@@ -1147,36 +1113,35 @@ class MainWindow(QMainWindow):
                 self._srv_restarts = [t for t in self._srv_restarts if now - t < 600] + [now]
                 if len(self._srv_restarts) > 20:
                     self._srv_want = False
-                    self.msg("Hálózati szerver: túl sokszor állt le 10 percen belül – nem indítom újra. "
+                    self.msg("Hálózati szerver: ismételt leállás, automatikus újraindítás felfüggesztve. "
                              "Napló: " + str(netsrv.log_path()))
                 else:
                     if self._srv_proc is not None and self._srv_proc.poll() is None:
                         netsrv.kill_tree(self._srv_proc.pid)
-                    self.msg("Hálózati szerver: leállt, újraindítom…")
+                    self.msg("Hálózati szerver: újraindítás…")
                     self._launch_server()
         self._update_server_ui()
 
     def _update_server_ui(self):
         pid = self._srv_pid()
         cfg = netsrv.load_config()
-        self.srv_pw.setPlaceholderText("beállítva – írj újat a cseréhez" if cfg.get("pw_hash")
-                                       else "legalább 6 karakter")
+        self.srv_pw.setPlaceholderText("•••••• (beállítva)" if cfg.get("pw_hash")
+                                       else "min. 6 karakter")
         if pid:
             st = netsrv.read_state()
             port = st.get("port")
             links = " · ".join(f"<a href='http://{a}:{port}/'>http://{a}:{port}/</a>"
                                for a in (st.get("addresses") or ["<gépnév>"]))
-            self.lbl_srv.setText(f"<span style='color:#15803d'>●</span> <b>Fut</b> – a hálózatról: {links}")
-            self.b_srv_start.setText("Beállítások alkalmazása")
+            self.lbl_srv.setText(f"<span style='color:#15803d'>●</span> <b>Fut</b> · {links}")
+            self.b_srv_start.setText("Alkalmazás")
             self.b_srv_stop.setEnabled(True)
             if self._tray is not None:
                 self._tray.setToolTip(f"Pontfelhő Ritkító – szerver fut ({port}-as port)")
                 self._tray.show()
         else:
             txt = "indul…" if self._srv_want else "leállítva"
-            self.lbl_srv.setText(f"<span style='color:#9ca3af'>●</span> <b>{txt.capitalize()}</b> – "
-                                 "jelszóval védett elérés a helyi hálózatról, a feldolgozás a szerver gépen fut.")
-            self.b_srv_start.setText("Szerver indítása")
+            self.lbl_srv.setText(f"<span style='color:#9ca3af'>●</span> <b>{txt.capitalize()}</b>")
+            self.b_srv_start.setText("Indítás")
             self.b_srv_stop.setEnabled(self._srv_want)
             if self._tray is not None and not self._srv_want:
                 self._tray.hide()
@@ -1189,8 +1154,7 @@ class MainWindow(QMainWindow):
         if after != before:
             self.msg(f"Szerver figyelő címe: {after}.")
             if self._srv_pid():
-                QMessageBox.information(self, "Hálózati szerver", "A figyelő cím megváltozott – a szerver "
-                                        "újraindul az új beállítással.")
+                QMessageBox.information(self, "Hálózati szerver", "A figyelő cím megváltozott, a szerver újraindul.")
                 self.start_server()
 
 

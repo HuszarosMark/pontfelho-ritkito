@@ -28,6 +28,8 @@ dotnet publish viewer_server\PontfelhoNezo.csproj -c Release -r win-x64 --self-c
 Copy-Item build\viewer_server\PontfelhoNezo.exe build\potree\ -Force
 Copy-Item viewer_template\index.html build\potree\index.html -Force
 Copy-Item viewer_template\video build\potree\ -Recurse -Force
+New-Item -ItemType Directory -Force build\potree\libs\potree\resources\lang\hu | Out-Null
+Copy-Item viewer_template\lang\hu\translation.json build\potree\libs\potree\resources\lang\hu\ -Force
 
 .\.venv\Scripts\pyinstaller --noconfirm --clean --windowed --name PontfelhoRitkito --icon assets\icon.ico `
   --add-binary "build\lgsx_reader\LgsxReader.exe;lgsx_reader" --add-data "build\potree;potree" --add-data "assets\icon.png;assets" --add-data "pontfelho_ritkito\web;pontfelho_ritkito\web" --collect-all pyfqmr `
@@ -35,6 +37,9 @@ Copy-Item viewer_template\video build\potree\ -Recurse -Force
   --hidden-import pontfelho_ritkito.gui --hidden-import pontfelho_ritkito.server --hidden-import pontfelho_ritkito.firewall `
   --exclude-module torch --exclude-module tensorflow --exclude-module matplotlib --exclude-module tkinter --exclude-module IPython `
   --distpath dist --workpath build\pyi main.py
+
+.\.venv\Scripts\python installer\collect_licenses.py
+if ($LASTEXITCODE -ne 0) { throw "Licencek összegyűjtése sikertelen" }
 
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") |
   Where-Object { Test-Path $_ } | Select-Object -First 1
