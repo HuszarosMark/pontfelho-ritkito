@@ -516,7 +516,10 @@
 			$id("vid_first").onclick = () => { if (keys.length) applyCam({ p: V(keys[0].p), t: V(keys[0].t) }); };
 			const dpr = window.devicePixelRatio || 1;
 			$id("vid_res").options[0].text = `Natív (ablak × ${dpr.toFixed(2).replace(/\.?0+$/, "")})`;
-			if (typeof VideoEncoder === "undefined")
+			if (!window.isSecureContext)
+				status("Hálózati (http) elérésnél a böngésző letiltja a flyover videó kódolását. Videót a szervergépen "
+				       + "megnyitott nézetből készíts; az élő felvétel „Nézet” forrással itt is működik.", true);
+			else if (typeof VideoEncoder === "undefined")
 				status("Ez a böngésző nem tud videót kódolni – használj Chrome-ot vagy Edge-et.", true);
 			updateKeys();
 		},

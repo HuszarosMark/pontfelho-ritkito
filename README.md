@@ -15,6 +15,12 @@ Egyszerű Windows-program pontfelhők (elsősorban **Leica LGSX**) ritkításár
 4. **Csúszkán** (vagy mm-ben) beállítod a ritkító rács méretét. Látod, hány pont marad, és mennyi lett a ténylegesen mért új pontköz.
 5. **Menti** a ritkított felhőt: **E57**, LAS 1.4, LAZ, PTS, PLY, XYZ, **CSV (NX pontok, mm)** formátumba, vagy **Potree webes nézetként** (böngészőben nézhető mappa). A színt és az intenzitást megtartja, a koordináták pontosak maradnak (geodéziai koordinátáknál is).
 6. **STL háló megadott pontossággal**: csak a megengedett eltérést kell megadni mm-ben. A program ebből és a mért pontsűrűségből állítja be a mintavételt, a felület részletességét és a háromszögszámot. Nagy felhőt csempékre bontva hálóz, a végén megméri, hogy a pontok 95%-a a tűrésen belül van-e, és az eredményt kiírja. Kérésre origóba tolja a modellt, és méterről mm-re skálázza.
+7. **Hálózati szerver üzem**: a jobb oldali „Hálózati szerver” kártyán beállítod a portot, a jelszót és a megosztott mappát, aztán **Szerver indítása**. A helyi hálózat gépei böngészőből érik el (`http://<szerver-ip>:<port>/`), jelszóval lépnek be. Látják a mappa Potree nézeteit, megnyithatják őket, és a mappában lévő pontfelhőkből a **szerveren** futtathatnak feldolgozást: tisztítás, ritkítás, nézet készítése, kérésre E57/LAS/LAZ/PTS/PLY fájl is. A megjelenítés a kliens böngészőjében fut.
+   - A szerver külön folyamat, a program felügyeli: ha leállna, újraindítja. Minden feldolgozás újabb külön folyamatban fut, így egy elszálló munka nem viszi magával a szervert.
+   - Az ablak bezárásakor a program a tálcára kerül, és a szerver tovább fut. Leállítás: **Leállítás** gomb, vagy a tálcaikon menüjében **Szerver leállítása és kilépés**.
+   - Ha be van jelölve, a program indulásakor a szerver is elindul.
+   - Tűzfal: a telepítő rendszergazdai telepítésnél felajánlja a kivételt; utólag a kártya **Tűzfal** gombja adja hozzá (helyi és tartományi hálózatra).
+   - A kapcsolat http, ezért csak megbízható belső hálózaton használd. Hálózati elérésnél a böngésző a flyover videó kódolását letiltja; videót a szervergépen megnyitott nézetből lehet készíteni.
 
 ## Fontos: LGSX mentés
 
@@ -59,7 +65,7 @@ Követelmények: Python 3.12, .NET 8 SDK, Inno Setup 6.
 .\build.ps1
 ```
 
-Eredmény: `dist\PontfelhoRitkito-Setup-1.6.0.exe`.
+Eredmény: `dist\PontfelhoRitkito-Setup-1.7.0.exe`.
 
 Felépítés:
 

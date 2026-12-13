@@ -33,6 +33,12 @@ if __name__ == "__main__":
     multiprocessing.freeze_support()
     if len(sys.argv) == 4 and sys.argv[1] == "--selftest":
         selftest(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) >= 2 and sys.argv[1] == "--server":      # hálózati szerver (a felület indítja)
+        from pontfelho_ritkito import server
+        sys.exit(server.run_server(sys.argv[2] if len(sys.argv) > 2 else None))
+    elif len(sys.argv) == 3 and sys.argv[1] == "--job":         # egy szerveres feldolgozás
+        from pontfelho_ritkito import server
+        sys.exit(server.run_job(sys.argv[2]))
     else:
         from pontfelho_ritkito.gui import main
         main()
