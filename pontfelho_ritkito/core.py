@@ -889,8 +889,9 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
     for junk in ("log.txt",):
         (out / "pointcloud" / junk).unlink(missing_ok=True)
     shutil.copytree(res / "libs", out / "libs", dirs_exist_ok=True)
-    if (res / "video").exists():
-        shutil.copytree(res / "video", out / "video", dirs_exist_ok=True)
+    for sub in ("video", "ui"):   # a nézőoldal saját szkriptjei
+        if (res / sub).exists():
+            shutil.copytree(res / sub, out / sub, dirs_exist_ok=True)
     shutil.copy2(res / "PontfelhoNezo.exe", out / "PontfelhoNezo.exe")
     attribute = "rgba" if pc.rgb is not None else ("intensity" if pc.intensity is not None else "elevation")
     html = (res / "index.html").read_text(encoding="utf-8")

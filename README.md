@@ -37,6 +37,19 @@ Ezért a program LGSX-be nem ment. Helyette:
 
 Az LGSX beolvasása a független, MIT licencű [PclIO](https://github.com/IOExtend/PclIO) könyvtár javított, beépített példányával történik (`third_party/PclIO`, lásd [PATCHES.md](third_party/PclIO/PATCHES.md)). Ez **kísérleti** olvasó (a 22-es verziójú pontblokkokat ismeri). Ha egy fájlt nem tud beolvasni, a program kiírja a hibát; ilyenkor exportáld a felhőt E57-be a Cyclone-ból.
 
+## Webes nézet
+
+- **Eszközsor:**
+  - mérés: pont, távolság, magasság, szög, terület, térfogat, magassági metszet;
+  - vágás: vágótest, vágósokszög, vágás módja;
+  - nézet: körbeforgatás, repülés, mozgatás, teljes kiterjedés, irányok, perspektivikus vagy ortografikus vetítés.
+- **Mérések panel:** az összes mérés értékei, egyenként törölhetők; a metszet innen is megnyitható.
+- **Megjelenítés panel:**
+  - pontkeret, pontméret, max. pontméret, közeli vágás, méretezés;
+  - színezés (valós szín, intenzitás, magasság, egyszínű), háttér, mélységárnyékolás, látószög;
+  - mozgási sebesség.
+- **Videó panel:** felvétel és flyover.
+
 ## Melyik kimenet mire való
 
 | Cél | Kimenet | Teendő |
@@ -44,7 +57,7 @@ Az LGSX beolvasása a független, MIT licencű [PclIO](https://github.com/IOExte
 | **Leica TruView** | E57 → LGSX | A TruView csak LGS/LGSX-et nyit meg, ezt csak a Leica Cyclone tudja írni. A ritkított **E57**-et importáld a Cyclone REGISTER 360 PLUS-ba, és publikáld LGSX-ként. (Az eredeti LGSX-et a TruView közvetlenül is megnyitja.) |
 | **Siemens NX – felület** | **STL** | File › Import › STL. Az NX facet/convergent testként hozza be. Mm-es part esetén kapcsold be a m → mm átváltást. |
 | **Siemens NX – pontok** | **CSV** (mm) | File › Import › Points from File. Minden pont külön objektum lesz, ezért legfeljebb kb. 100 000 pontot használj. Ha az STL-lel együtt használod, az STL-nél kapcsold ki az origóba tolást. |
-| **Nézegetés TruView helyett** | **Potree webes nézet** | Egy mappa, amit a benne lévő `Megnyitas.bat` indít: böngészőben forgatható, mérhető (távolság, terület, magasság, metszet). Csak a saját gépen fut (1.7.2.0.1), semmit nem tölt fel az internetre. Chrome-ban vagy Edge-ben nyílik, külön profillal, a **dedikált videokártyát** kérve (laptopon nem az integrált kártyán fut); a használt kártya neve a *Megjelenítés* panelen látszik. Ugyanitt: *Max. pontméret*, *Közeli vágás* (a kamerához közeli pontok elrejtése repüléskor). A mappa egyben másolható, vagy feltehető a cég belső webszerverére. |
+| **Nézegetés TruView helyett** | **Potree webes nézet** | Egy mappa, amit a benne lévő `Megnyitas.bat` indít: böngészőben forgatható, mérhető (távolság, terület, magasság, metszet). Csak a saját gépen fut (1.8.0.0.1), semmit nem tölt fel az internetre. Chrome-ban vagy Edge-ben nyílik, külön profillal, a **dedikált videokártyát** kérve (laptopon nem az integrált kártyán fut); a használt kártya neve a *Megjelenítés* panelen látszik. Ugyanitt: *Max. pontméret*, *Közeli vágás* (a kamerához közeli pontok elrejtése repüléskor). A mappa egyben másolható, vagy feltehető a cég belső webszerverére. |
 | **Flyover videó** | **Potree nézet → 🎬 Videó (MP4)** | A böngészős nézetben: *Képernyőfelvétel* (amit egérrel csinálsz; csak a 3D-s kép vagy a képernyő/ablak/fül), vagy *Flyover útvonalon* kulcspontokkal, képkockánként renderelve. H.264 MP4, natív felbontás vagy Full HD / QHD / 4K, 30/60 fps, 25–160 Mbps. Csak a 3D-s kép kerül a videóba. Ha a hardveres kódoló renderelés közben leáll (pl. 4K 60 fps nagy bitrátán), a flyover automatikusan szoftveres kódolással kezdődik újra. Chrome vagy Edge kell hozzá. |
 | Egyéb (ReCap, CloudCompare, Cyclone 3DR …) | E57 / LAS / LAZ / PTS | Közvetlenül megnyitható. |
 
@@ -71,7 +84,7 @@ Követelmények: Python 3.12, .NET 8 SDK, Inno Setup 6.
 .\build.ps1
 ```
 
-Eredmény: `dist\PontfelhoRitkito-Setup-1.7.2.exe`.
+Eredmény: `dist\PontfelhoRitkito-Setup-1.8.0.exe`.
 
 Felépítés:
 

@@ -28,6 +28,7 @@ dotnet publish viewer_server\PontfelhoNezo.csproj -c Release -r win-x64 --self-c
 Copy-Item build\viewer_server\PontfelhoNezo.exe build\potree\ -Force
 Copy-Item viewer_template\index.html build\potree\index.html -Force
 Copy-Item viewer_template\video build\potree\ -Recurse -Force
+Copy-Item viewer_template\ui build\potree\ -Recurse -Force
 New-Item -ItemType Directory -Force build\potree\libs\potree\resources\lang\hu | Out-Null
 Copy-Item viewer_template\lang\hu\translation.json build\potree\libs\potree\resources\lang\hu\ -Force
 

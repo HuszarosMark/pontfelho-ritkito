@@ -9,6 +9,7 @@
 	<link rel="stylesheet" type="text/css" href="./libs/openlayers3/ol.css">
 	<link rel="stylesheet" type="text/css" href="./libs/spectrum/spectrum.css">
 	<link rel="stylesheet" type="text/css" href="./libs/jstree/themes/mixed/style.css">
+	<link rel="stylesheet" type="text/css" href="./ui/ui.css">
 	<style>
 		:root {
 			--pr-bg: rgba(17, 21, 27, .94); --pr-bg-2: #1a2029; --pr-line: #2a323e; --pr-text: #dde3ea;
@@ -118,6 +119,7 @@
 	<script src="./libs/plasio/js/laslaz.js"></script>
 	<script src="./video/mp4-muxer.js"></script>
 	<script src="./video/video.js"></script>
+	<script src="./ui/ui.js"></script>
 
 	<div class="potree_container" style="position:absolute; width:100%; height:100%; left:0; top:0;">
 		<div id="potree_render_area"></div>
@@ -359,6 +361,8 @@
 			m.activeAttributeName = "{{ATTRIBUTE}}";
 			viewer.fitToScreen();
 			initPanel(pc);
+			fetch("./pointcloud/metadata.json").then(r => r.json()).catch(() => null)
+				.then(md => PontfelhoUI.init(viewer, pc, md));
 		});
 
 		function setMaxSize(m, v) {
