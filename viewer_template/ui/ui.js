@@ -206,6 +206,32 @@ const PontfelhoUI = (() => {
 		projBtn.classList.toggle("on", ortho);
 	}
 
+	// ---------------------------------------------------------------- repülési sebesség: − érték +, gyorsválasztó, +/− billentyű
+	const SPEEDS = [0.5, 1, 2, 5, 10, 25, 50, 100];
+	const spdText = v => (v < 10 ? fmt(v, 1) : fmt(v, 0)) + " m/s";
+	// a motor kameramozdulatoknál magától átírná a sebességet – amit a felhasználó beállít, az maradjon
+	let userSpeed = false, rawSetSpeed = null;
+	function setSpeed(v) { userSpeed = true; rawSetSpeed(Math.min(5000, Math.max(0.1, v))); }
+	function speedWidget() {
+		rawSetSpeed = viewer.setMoveSpeed.bind(viewer);
+		viewer.setMoveSpeed = v => { if (!userSpeed) rawSetSpeed(v); };
+		const minus = btn("<span style='font-size:16px'>−</span>", "Lassabb (−)", () => setSpeed(viewer.getMoveSpeed() / 1.5));
+		const val = btn("", "Repülési sebesség", b => menu(b, SPEEDS.map(v => ({ label: spdText(v),
+			on: Math.abs(viewer.getMoveSpeed() - v) < 1e-6, run: () => setSpeed(v) }))), "drop");
+		val.style.minWidth = "78px";
+		const plus = btn("<span style='font-size:16px'>+</span>", "Gyorsabb (+)", () => setSpeed(viewer.getMoveSpeed() * 1.5));
+		const upd = () => { val.innerHTML = spdText(viewer.getMoveSpeed()); };
+		viewer.addEventListener("move_speed_changed", upd);
+		upd();
+		window.addEventListener("keydown", e => {
+			const t = e.target;
+			if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
+			if (e.key === "+" || e.code === "NumpadAdd") { setSpeed(viewer.getMoveSpeed() * 1.5); show("Sebesség: " + spdText(viewer.getMoveSpeed()), 1200); }
+			else if (e.key === "-" || e.code === "NumpadSubtract") { setSpeed(viewer.getMoveSpeed() / 1.5); show("Sebesség: " + spdText(viewer.getMoveSpeed()), 1200); }
+		});
+		return [minus, plus];
+	}
+
 	// ---------------------------------------------------------------- kép és navigáció beállításai (jobb panel)
 	function extendPanel(md) {
 		const body = document.querySelector("#pr_panel .body");
@@ -218,6 +244,9 @@ const PontfelhoUI = (() => {
 		const wrap = document.createElement("div");
 		wrap.innerHTML = `
 			<div class="pr-div"></div><div class="pr-sec">Kép</div>
+			<div class="pr-field"><div class="pr-lbl"><span>Pontminőség</span></div>
+				<div class="pr-seg"><label><input type="radio" name="ui_q" value="std">Normál</label>
+				<label><input type="radio" name="ui_q" value="hq">Magas</label></div></div>
 			<div class="pr-grid">
 				<span>Színezés</span><select id="ui_color">${colorOpts.map(o => `<option value="${o[0]}">${o[1]}</option>`).join("")}</select>
 				<span>Háttér</span><select id="ui_bg"><option value="gradient">Színátmenet</option><option value="black">Fekete</option>
@@ -240,6 +269,10 @@ const PontfelhoUI = (() => {
 		else if (bb) m.elevationRange = [bb.min.z, bb.max.z];
 		const ia = ((md && md.attributes) || []).find(a => a.name === "intensity");
 		if (ia && ia.min && ia.max && m.intensityRange !== undefined) m.intensityRange = [ia.min[0], ia.max[0]];
+		viewer.useHQ = true;   // alapból magas pontminőség (simított, átfedő pontok)
+		const q = () => document.querySelector(`input[name=ui_q][value=${viewer.useHQ ? "hq" : "std"}]`).checked = true;
+		document.querySelectorAll("input[name=ui_q]").forEach(r => r.onchange = e => { viewer.useHQ = e.target.value === "hq"; });
+		q();
 		$("ui_color").value = colorOpts.some(o => o[0] === m.activeAttributeName) ? m.activeAttributeName : colorOpts[0][0];
 		$("ui_color").onchange = e => { m.activeAttributeName = e.target.value; };
 		$("ui_bg").value = viewer.background || "gradient";
@@ -252,11 +285,11 @@ const PontfelhoUI = (() => {
 		$("ui_fov").oninput = e => { viewer.setFOV(parseFloat(e.target.value)); fov(); };
 		const R = [1, 10000], toLin = v => Math.pow(v, 4) * R[1] + R[0], toExp = s => Math.pow(Math.max(0, s - R[0]) / R[1], 0.25);
 		const spd = () => { $("ui_spd").value = toExp(viewer.getMoveSpeed()); $("ui_spd_v").textContent = fmt(viewer.getMoveSpeed(), 1) + " m/s"; };
-		$("ui_spd").oninput = e => { viewer.setMoveSpeed(toLin(parseFloat(e.target.value))); spd(); };
+		$("ui_spd").oninput = e => { setSpeed(toLin(parseFloat(e.target.value))); spd(); };
 		viewer.addEventListener("move_speed_changed", spd);
 		reset.addEventListener("click", () => {
 			viewer.setEDLEnabled(true); viewer.setEDLStrength(0.4); viewer.setFOV(60); viewer.setBackground("gradient");
-			$("ui_bg").value = "gradient"; edl(); fov();
+			viewer.useHQ = true; $("ui_bg").value = "gradient"; edl(); fov(); q();
 		});
 		edl(); fov(); spd();
 	}
@@ -298,6 +331,7 @@ const PontfelhoUI = (() => {
 		navBtns.orbit = btn("orbit", "Körbeforgatás", () => setNav("orbit"));
 		navBtns.fly = btn("fly", "Repülés", () => setNav("fly"));
 		navBtns.earth = btn("earth", "Mozgatás", () => setNav("earth"));
+		speedWidget();
 		btn("fit", "Teljes kiterjedés", () => viewer.fitToScreen());
 		btn("views", "Irányok", b => menu(b, [
 			{ label: "Felülnézet", run: () => viewer.setTopView() }, { label: "Alulnézet", run: () => viewer.setBottomView() },

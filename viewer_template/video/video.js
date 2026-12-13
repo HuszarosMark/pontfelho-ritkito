@@ -342,10 +342,43 @@
 		const v = viewer.scene.view;
 		const p = v.position.clone(), t = v.getPivot();
 		keys.push({ p: [p.x, p.y, p.z], t: [t.x, t.y, t.z] });
+		curKey = keys.length - 1;
 		updateKeys();
 	}
 
+	let curKey = -1;   // az utoljára felkeresett kulcspont (kiemelve a listában)
+	function gotoKey(i) {
+		if (!keys[i]) return;
+		curKey = i;
+		applyCam({ p: V(keys[i].p), t: V(keys[i].t) });
+		updateKeys();
+	}
+	function setKeyFromView(i) {
+		const v = viewer.scene.view, p = v.position.clone(), t = v.getPivot();
+		keys[i] = { p: [p.x, p.y, p.z], t: [t.x, t.y, t.z] };
+		curKey = i;
+		status(`${i + 1}. kulcspont frissítve.`);
+		updateKeys();
+	}
+	function renderKeyList() {
+		const el = $id("vid_keylist");
+		if (!el) return;
+		el.innerHTML = keys.map((k, i) => `<div class="vk${i === curKey ? " cur" : ""}">
+			<span class="no" data-go="${i}" title="Ugrás">${i + 1}. kulcspont</span>
+			<button data-set="${i}" title="Felülírás a jelenlegi nézettel">⟳</button>
+			<button data-up="${i}" title="Előbbre" ${i === 0 ? "disabled" : ""}>↑</button>
+			<button data-dn="${i}" title="Hátrébb" ${i === keys.length - 1 ? "disabled" : ""}>↓</button>
+			<button class="del" data-del="${i}" title="Törlés">✕</button></div>`).join("");
+		const on = (attr, fn) => el.querySelectorAll(`[data-${attr}]`).forEach(b => b.onclick = () => { if (!busy) fn(+b.dataset[attr]); });
+		on("go", gotoKey);
+		on("set", setKeyFromView);
+		on("up", i => { [keys[i - 1], keys[i]] = [keys[i], keys[i - 1]]; curKey = i - 1; updateKeys(); });
+		on("dn", i => { [keys[i + 1], keys[i]] = [keys[i], keys[i + 1]]; curKey = i + 1; updateKeys(); });
+		on("del", i => { keys.splice(i, 1); curKey = Math.min(curKey, keys.length - 1); updateKeys(); });
+	}
+
 	function updateKeys() {
+		renderKeyList();
 		$id("vid_keys").textContent = keys.length ? String(keys.length) : "–";
 		const can = keys.length >= 2 && !busy;
 		$id("vid_play").disabled = !can;
@@ -513,7 +546,7 @@
 			$id("vid_save").onclick = savePath;
 			$id("vid_load").onclick = () => $id("vid_file").click();
 			$id("vid_file").onchange = e => { if (e.target.files[0]) loadPath(e.target.files[0]); e.target.value = ""; };
-			$id("vid_first").onclick = () => { if (keys.length) applyCam({ p: V(keys[0].p), t: V(keys[0].t) }); };
+			$id("vid_first").onclick = () => gotoKey(0);
 			const dpr = window.devicePixelRatio || 1;
 			$id("vid_res").options[0].text = `Natív (ablak × ${dpr.toFixed(2).replace(/\.?0+$/, "")})`;
 			if (!window.isSecureContext)

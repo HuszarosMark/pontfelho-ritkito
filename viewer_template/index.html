@@ -24,6 +24,7 @@
 		/* ---- jobb oldali panelek ---- */
 		#pr_side { position:absolute; top:12px; right:12px; z-index:15; width:288px; display:flex;
 		           flex-direction:column; gap:10px; max-height:calc(100% - 48px); overflow-y:auto; scrollbar-width:thin; }
+		#pr_side > .pr-card { flex-shrink:0; }   /* ne nyomódjon össze: inkább görgessen az oszlop */
 		.pr-card { background:var(--pr-bg); color:var(--pr-text); font:13px/1.4 var(--pr-font); border:1px solid var(--pr-line);
 		           border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.35); backdrop-filter:blur(6px); overflow:hidden; }
 		.pr-head { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; cursor:pointer;
@@ -66,6 +67,18 @@
 		.pr-check { display:flex; align-items:center; gap:6px; margin-top:10px; color:var(--pr-text); cursor:pointer; }
 		.pr-check input { accent-color:var(--pr-accent); }
 		.pr-div { border-top:1px solid var(--pr-line); margin:14px -14px 0; }
+		#vid_keylist { margin-top:8px; border:1px solid var(--pr-line); border-radius:7px; max-height:230px; overflow-y:auto; }
+		#vid_keylist:empty { display:none; }
+		.vk { display:flex; align-items:center; gap:2px; padding:3px 4px 3px 8px; border-bottom:1px solid #1e252f; }
+		.vk:last-child { border-bottom:none; }
+		.vk .no { flex:1; color:var(--pr-text); cursor:pointer; font-variant-numeric:tabular-nums; }
+		.vk .no:hover { color:#fff; text-decoration:underline; }
+		.vk.cur .no { color:#93b4f5; font-weight:600; }
+		.vk button { border:none; background:transparent; color:var(--pr-muted); cursor:pointer; border-radius:5px;
+		             width:26px; height:24px; font:13px var(--pr-font); }
+		.vk button:hover { background:#222a35; color:#fff; }
+		.vk button.del:hover { background:#3a1d1d; }
+		.vk button:disabled { opacity:.3; cursor:default; background:transparent; }
 		#vid_status { color:var(--pr-muted); font-size:11.5px; margin-top:10px; min-height:1em; }
 		body.vid-capturing #potree_render_area { outline:2px solid var(--pr-danger); }
 
@@ -191,7 +204,8 @@
 			<button id="vid_rec" class="pr-btn main">● Felvétel</button>
 			<div class="pr-div"></div>
 			<div class="pr-sec">Flyover</div>
-			<button id="vid_add" class="pr-btn">+ Kulcspont</button><button id="vid_undo" class="pr-btn">Visszavonás</button><button id="vid_clear" class="pr-btn">Törlés</button>
+			<button id="vid_add" class="pr-btn">+ Kulcspont</button><button id="vid_undo" class="pr-btn">Visszavonás</button><button id="vid_clear" class="pr-btn">Összes törlése</button>
+			<div id="vid_keylist"></div>
 			<div class="pr-grid">
 				<span>Kulcspontok</span><span id="vid_keys" class="pr-val">–</span>
 				<span>Időtartam</span>
