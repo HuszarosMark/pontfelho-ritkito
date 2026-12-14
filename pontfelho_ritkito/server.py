@@ -222,9 +222,14 @@ def _log(msg: str) -> None:
 
 
 # ---------------------------------------------------------------------------- feldolgozó munkák
+_RESERVED = re.compile(r"(?i)^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$")   # Windows eszköznevek
+
+
 def _safe_name(name: str) -> str:
-    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .")
-    return name[:80] or "nezet"
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .")[:80].strip(" .")
+    if _RESERVED.match(name):
+        name = "_" + name
+    return name or "nezet"
 
 
 class JobQueue:
@@ -268,10 +273,16 @@ class JobQueue:
 
     def add(self, source: str, name: str, params: dict) -> dict:
         with self.lock:
-            busy_names = {j["name"] for j in self.jobs if j["state"] in ("queued", "running")}
+            busy_names = {j["name"].lower() for j in self.jobs if j["state"] in ("queued", "running")}
             base, n = _safe_name(name), 1
             final = base
-            while (self.library / final).exists() or final in busy_names:
+
+            def taken(nm: str) -> bool:
+                # a nézet mappája ÉS minden lehetséges exportfájl (pl. nev.e57) szabad legyen: a feldolgozás
+                # soha ne írjon felül meglévő fájlt (pl. az eredeti mérést) a megosztott mappában
+                return nm.lower() in busy_names or any((self.library / (nm + ext)).exists()
+                                                       for ext in EXPORT_EXTS.values())
+            while taken(final):
                 n += 1
                 final = f"{base}_{n}"
             job = {"id": secrets.token_hex(6), "source": source, "name": final, "params": params,
@@ -540,8 +551,12 @@ class Handler(BaseHTTPRequestHandler):
                    headers)
 
     def _body(self) -> dict:
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > 100_000:
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0 or n > 100_000:   # negatív hossz: a read(-1) a kapcsolat végéig, korlát nélkül olvasna
+            self.close_connection = True
             raise ValueError(tr("túl nagy kérés"))
         raw = self.rfile.read(n) if n else b"{}"
         return json.loads(raw.decode("utf-8") or "{}")

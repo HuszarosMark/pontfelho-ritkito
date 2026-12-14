@@ -892,6 +892,7 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
         if (res / sub).exists():
             shutil.copytree(res / sub, out / sub, dirs_exist_ok=True)
     shutil.copy2(res / "PontfelhoNezo.exe", out / "PontfelhoNezo.exe")
+    _copy_view_licenses(out)
     attribute = "rgba" if pc.rgb is not None else ("intensity" if pc.intensity is not None else "elevation")
     html = (res / "index.html").read_text(encoding="utf-8")
     safe_title = (title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -915,10 +916,32 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
     return out
 
 
+def _copy_view_licenses(out: Path) -> None:
+    """A nézetmappa továbbadható: mellé kerülnek a benne lévő összetevők közleményei is (a PontfelhoNezo.exe-be
+    épített .NET futtatókörnyezet MIT-közleménye, a program feltételei és a harmadik felek listája; a Potree és
+    a JavaScript-könyvtárak licencei már a libs mappában vannak)."""
+    import shutil
+    exe_dir = Path(sys.executable).parent if getattr(sys, "frozen", False) \
+        else Path(__file__).resolve().parent.parent / "dist" / "PontfelhoRitkito"
+    src = exe_dir / "licenses"
+    if not src.is_dir():
+        return
+    dst = out / "licenses"
+    try:
+        if (src / "dotnet").is_dir():
+            shutil.copytree(src / "dotnet", dst / "dotnet", dirs_exist_ok=True)
+        for name in ("FELHASZNALASI_FELTETELEK.txt", "HARMADIK_FELEK.txt", "TERMS_OF_USE.txt",
+                     "THIRD_PARTY_NOTICES.txt"):
+            if (src / name).is_file():
+                dst.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src / name, dst / name)
+    except OSError:
+        pass
+
+
 def is_potree_view(path: str) -> bool:
     p = Path(path)
-    return (p / "PontfelhoNezo.exe").exists() and (p / "index.html").exists() \
-        and (p / "pointcloud" / "metadata.json").exists()
+    return (p / "index.html").exists() and (p / "pointcloud" / "metadata.json").exists()
 
 
 def preview_root() -> Path:
@@ -928,7 +951,10 @@ def preview_root() -> Path:
 
 
 def open_potree(outdir: str, hidden: bool = False) -> subprocess.Popen:
-    """Elindítja a mappa helyi szerverét, ami megnyitja a böngészőt.
+    """Elindítja a helyi nézőszervert a mappára, ami megnyitja a böngészőt.
+    Mindig a program SAJÁT (telepített) nézőjét futtatja, a mappában lévő PontfelhoNezo.exe-t soha: egy kívülről
+    kapott nézetmappában az exe ki lehet cserélve, és megnyitáskor idegen program futna.
     hidden=True: konzolablak nélkül fut, a hívó állítja le (a programból indított nézetek)."""
-    return subprocess.Popen([str(Path(outdir) / "PontfelhoNezo.exe")], cwd=outdir,
+    viewer = potree_dir() / "PontfelhoNezo.exe"
+    return subprocess.Popen([str(viewer), str(Path(outdir).resolve())], cwd=outdir,
                             creationflags=_creationflags() if hidden else 0)

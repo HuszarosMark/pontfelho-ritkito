@@ -5,9 +5,11 @@ Két mód:
     szervertanúsítványt a gép összes helyi címére (IP-k, gépnév, gépnév.local, localhost).
     A klienseken egyszer telepíteni kell a CA-t (``ca.crt``) a „Megbízható legfelső szintű
     hitelesítésszolgáltatók” közé; utána a böngésző figyelmeztetés nélkül, lakattal nyitja meg az oldalt.
-    A CA névkorlátozott (Name Constraints): csak magánhálózati IP-címekre, a gép saját (akkori) címeire és
-    a gép saját nevére adhat ki érvényes tanúsítványt, így akkor sem használható idegen (pl. banki) oldalak hamisítására,
-    ha a kulcsa illetéktelen kézbe kerülne.
+    A CA névkorlátozott (Name Constraints): csak a gép saját nevére, a gép saját /24-es alhálózatára
+    (nem magánhálózati címnél pontosan a gép címére) és a 127.0.0.0/8-ra adhat ki érvényes tanúsítványt.
+    Ha a kulcsa illetéktelen kézbe kerülne, akkor sem hamisíthatók vele külső (pl. banki) oldalak, sem a
+    hálózat más részein lévő belső eszközök; a szerver saját alhálózatán IP-címmel elért eszközök igen –
+    ezért a ca.key-t védeni kell (csak a felhasználó profiljában van).
   * ``own``: a cég saját tanúsítványa (PEM tanúsítvány + kulcs, pl. a céges CA-tól vagy az informatikától).
 
 Ha a gép IP-címe megváltozik, vagy a szervertanúsítvány lejárat közelébe ér, indításkor automatikusan
@@ -87,6 +89,18 @@ def _write_cert(path: Path, cert) -> None:
     path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
 
 
+def ca_permitted_nets(ips: list[str]) -> list:
+    """A CA által aláírható IP-tartományok: a gép magánhálózati címeinek /24-es alhálózata, a nem
+    magánhálózati címek pontosan (/32), valamint a 127.0.0.0/8. (Korábban a teljes magánhálózati
+    tartomány volt – az túl tág: a kulccsal a teljes belső hálózat IP-vel elért eszközei hamisíthatók lettek volna.)"""
+    nets = {ipaddress.ip_network("127.0.0.0/8")}
+    for i in ips:
+        if ipaddress.ip_address(i).is_loopback:
+            continue
+        nets.add(ipaddress.ip_network(f"{i}/24", strict=False) if _is_private(i) else ipaddress.ip_network(f"{i}/32"))
+    return sorted(nets, key=lambda n: (int(n.network_address), n.prefixlen))
+
+
 def _is_private(ip: str) -> bool:
     a = ipaddress.ip_address(ip)
     return any(a in ipaddress.ip_network(n) for n in PRIVATE_NETS)
@@ -102,9 +116,7 @@ def _make_ca(d: Path, bind: str = "0.0.0.0"):
     host = socket.gethostname() or "szerver"
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"Pontfelho Ritkito helyi CA ({host})"),
                       x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Pontfelho Ritkito")])
-    permitted = [x509.IPAddress(ipaddress.ip_network(n)) for n in PRIVATE_NETS]
-    # a gép nem magánhálózati címei (pl. nyilvános tartományt használó céges hálózat) pontosan, /32-vel
-    permitted += [x509.IPAddress(ipaddress.ip_network(i + "/32")) for i in server_ips(bind) if not _is_private(i)]
+    permitted = [x509.IPAddress(n) for n in ca_permitted_nets(server_ips(bind))]
     permitted += [x509.DNSName(n) for n in host_names()]
     ski = x509.SubjectKeyIdentifier.from_public_key(key.public_key())
     cert = (x509.CertificateBuilder()
@@ -162,6 +174,15 @@ def uncovered_ips(bind: str = "0.0.0.0") -> list[str]:
     from cryptography import x509
     nets = ca_ip_nets(x509.load_pem_x509_certificate((tls_dir() / "ca.crt").read_bytes()))
     return [i for i in server_ips(bind) if not any(ipaddress.ip_address(i) in n for n in nets)]
+
+
+def ca_is_broad() -> bool:
+    """Régebbi (1.10.0 előtti) CA: a teljes magánhálózati tartományra érvényes – javasolt újat készíteni."""
+    if not (tls_dir() / "ca.crt").exists():
+        return False
+    from cryptography import x509
+    nets = ca_ip_nets(x509.load_pem_x509_certificate((tls_dir() / "ca.crt").read_bytes()))
+    return any(n.prefixlen < 24 and not n.network_address.is_loopback for n in nets)
 
 
 def new_ca(bind: str = "0.0.0.0") -> None:

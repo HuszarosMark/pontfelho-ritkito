@@ -121,6 +121,11 @@ class HttpsDialog(QDialog):
             if miss:
                 self.auto_info.setText(self.auto_info.text() + (
                     tr("<br><span style='color:#b45309'>Ezekre az új címekre a mostani tanúsítványkiadó nem érvényes: {0}. Gépnévvel elérhető marad; IP-vel csak új tanúsítványkiadóval (azt a klienseken újra telepíteni kell).</span>").format(', '.join(miss))))
+            if tls.ca_is_broad():
+                self.auto_info.setText(self.auto_info.text() + tr(
+                    "<br><span style='color:#b45309'>Ez a tanúsítványkiadó egy korábbi változattal készült, és a teljes "
+                    "belső hálózatra érvényes. Biztonsági okból javasolt egy újat készíteni (Új tanúsítványkiadó…), "
+                    "amely csak erre a gépre és az alhálózatára szól; utána a klienseken újra telepíteni kell.</span>"))
         else:
             self.auto_info.setText(tr("Még nincs tanúsítvány – a szerver első HTTPS-indításakor elkészül, "
                                    "vagy most a gombbal."))

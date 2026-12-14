@@ -252,7 +252,22 @@ COMPONENTS = [
      "Copyright (c) 2001 Python Software Foundation", "PSF-2.0", "python"),
     ("PySide6 / Shiboken6 (Qt for Python) és Qt 6", "PySide6 / Shiboken6 (Qt for Python) and Qt 6",
      "Copyright (C) The Qt Company Ltd.", "LGPL-3.0", "pyside6"),
+    ("libE57Format (a pye57 része, E57 olvasás és írás)", "libE57Format (part of pye57, E57 reading and writing)",
+     "Copyright (c) 2010 Stan Coleby, Kevin Ackley és mások; Copyright (c) 2020 Andy Maloney", "BSL-1.0", "pye57"),
+    ("Apache Xerces-C 3.2 (a pye57 része, XML-feldolgozó)", "Apache Xerces-C 3.2 (part of pye57, XML parser)",
+     "Copyright 1999-2022 The Apache Software Foundation", "Apache-2.0", "pye57"),
+    ("Az Open3D beépített harmadik féltől származó könyvtárai (pl. Eigen, Embree, TBB, Filament, Assimp, GLFW, "
+     "fmt, Qhull, PoissonRecon, zlib, libpng); jegyzékük: github.com/isl-org/Open3D/tree/v0.20.0/3rdparty",
+     "Third-party libraries bundled in Open3D (e.g. Eigen, Embree, TBB, Filament, Assimp, GLFW, fmt, Qhull, "
+     "PoissonRecon, zlib, libpng); list: github.com/isl-org/Open3D/tree/v0.20.0/3rdparty",
+     ("a könyvtárak szerzői", "the authors of the libraries"), "MIT / BSD / Apache-2.0 / MPL-2.0 / zlib", "python_packages"),
 ]
+
+# Csak GPL (vagy kereskedelmi) licenccel elérhető Qt-modulok: ezek NEM kerülhetnek a csomagba (a zárt
+# felhasználási feltételekkel nem férnek össze). A build.ps1 törli őket; itt ellenőrizzük.
+GPL_ONLY_QT = ("Qt6VirtualKeyboard", "qtvirtualkeyboardplugin", "Qt6Charts", "Qt6DataVisualization", "Qt6Graphs",
+               "Qt6Quick3D", "Qt6NetworkAuth", "Qt6Lottie", "Qt6QuickTimeline", "Qt6WaylandCompositor",
+               "Qt6HttpServer", "Qt6Coap", "Qt6Mqtt", "Qt6OpcUa", "Qt6RemoteObjects")
 
 PY_PACKAGES = {   # terjesztési név → megjelenített név (magyarul, angolul)
     "open3d": "Open3D", "numpy": "NumPy", "scipy": "SciPy", "laspy": "laspy", "lazrs": "lazrs",
@@ -269,6 +284,13 @@ def copy(src: Path, dst_dir: Path, name: str | None = None):
     if src.exists():
         dst_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst_dir / (name or src.name))
+
+
+try:
+    QT_VER = md.version("PySide6")
+except md.PackageNotFoundError:
+    QT_VER = "6"
+QT_MINOR = ".".join(QT_VER.split(".")[:2])
 
 
 def _l(v, lang: str) -> str:
@@ -316,11 +338,14 @@ def notices(lang: str, rows: list) -> list[str]:
             "",
             "LGPL-összetevők",
             "",
-            "A Qt for Python (PySide6, Shiboken6) és a Qt könyvtárak az LGPL-3.0 licenc alatt, különálló,",
-            "cserélhető dinamikus könyvtárakként (DLL/PYD) szerepelnek a telepítési mappában; ezek",
-            "módosított változatra cserélhetők. A forráskódjuk a Qt Company nyilvános tárolóiból érhető el",
-            "(download.qt.io, code.qt.io). A LASzip könyvtár (LGPL-2.1) a PotreeConverter része; forráskódja",
-            "a rapidlasso GmbH nyilvános tárolójából érhető el (github.com/LASzip/LASzip).",
+            f"A Qt for Python (PySide6, Shiboken6) {QT_VER} és a Qt {QT_VER} könyvtárak az LGPL-3.0 licenc alatt,",
+            "különálló, cserélhető dinamikus könyvtárakként (DLL/PYD) szerepelnek a telepítési mappában; ezek",
+            "módosított változatra cserélhetők. A pontosan ennek a változatnak megfelelő forráskód:",
+            f"  - Qt {QT_VER}: https://download.qt.io/official_releases/qt/{QT_MINOR}/{QT_VER}/src/",
+            f"  - PySide6 / Shiboken6 {QT_VER}: https://download.qt.io/official_releases/QtForPython/pyside6/",
+            f"    (forrás: https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v{QT_VER})",
+            "A LASzip 3.4.3 könyvtár (LGPL-2.1) a PotreeConverter része (külön laszip.dll); a teljes forráskódja",
+            "a telepítési mappában található: licenses\\forraskod\\LASzip-source-PotreeConverter-2.1.5.zip.",
             "",
             "Védjegyek",
             "",
@@ -338,12 +363,14 @@ def notices(lang: str, rows: list) -> list[str]:
             "",
             "LGPL components",
             "",
-            "Qt for Python (PySide6, Shiboken6) and the Qt libraries are included under the LGPL-3.0 licence",
-            "as separate, replaceable dynamic libraries (DLL/PYD) in the installation folder; they may be",
-            "replaced with modified versions. Their source code is available from The Qt Company's public",
-            "repositories (download.qt.io, code.qt.io). The LASzip library (LGPL-2.1) is part of",
-            "PotreeConverter; its source code is available from rapidlasso GmbH's public repository",
-            "(github.com/LASzip/LASzip).",
+            f"Qt for Python (PySide6, Shiboken6) {QT_VER} and the Qt {QT_VER} libraries are included under the",
+            "LGPL-3.0 licence as separate, replaceable dynamic libraries (DLL/PYD) in the installation folder;",
+            "they may be replaced with modified versions. The source code corresponding exactly to this version:",
+            f"  - Qt {QT_VER}: https://download.qt.io/official_releases/qt/{QT_MINOR}/{QT_VER}/src/",
+            f"  - PySide6 / Shiboken6 {QT_VER}: https://download.qt.io/official_releases/QtForPython/pyside6/",
+            f"    (source: https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v{QT_VER})",
+            "The LASzip 3.4.3 library (LGPL-2.1) is part of PotreeConverter (separate laszip.dll); its complete",
+            "source code is in the installation folder: licenses\\forraskod\\LASzip-source-PotreeConverter-2.1.5.zip.",
             "",
             "Trademarks",
             "",
@@ -363,6 +390,10 @@ def main() -> int:
     if not DIST.exists():
         print("Hiányzik:", DIST)
         return 1
+    gpl = sorted({f.name for f in DIST.rglob("*.dll") if f.stem.startswith(GPL_ONLY_QT)})
+    if gpl:
+        print("HIBA: csak GPL alatt elérhető Qt-modul a csomagban:", ", ".join(gpl))
+        return 2
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
 
@@ -379,6 +410,16 @@ def main() -> int:
     copy(dotnet / "LICENSE.txt", OUT / "dotnet")
     copy(dotnet / "ThirdPartyNotices.txt", OUT / "dotnet")
     copy(Path(sys.base_prefix) / "LICENSE.txt", OUT / "python")
+    # a pye57-be épített libE57Format (BSL-1.0) és Xerces-C (Apache-2.0, NOTICE fájllal)
+    copy(ROOT / "third_party" / "notices" / "BSL-1.0.txt", OUT / "pye57", "libE57Format_BSL-1.0.txt")
+    copy(ROOT / "third_party" / "notices" / "Xerces-C_NOTICE.txt", OUT / "pye57", "Xerces-C_NOTICE.txt")
+    site0 = Path(sys.prefix) / "Lib" / "site-packages"
+    apache = next(site0.glob("cryptography-*.dist-info/licenses/LICENSE.APACHE"), None)
+    if apache:
+        copy(apache, OUT / "pye57", "Xerces-C_LICENSE-Apache-2.0.txt")
+    # az LGPL-2.1 alatti LASzip forráskódja (a PotreeConverter laszip.dll-je ebből készült)
+    for f in (ROOT / "third_party" / "LASzip").glob("*"):
+        copy(f, OUT / "forraskod")
 
     # a GPL/LGPL 3 teljes szövege (a Qt for Python LGPL-3.0 alatt használva)
     site = Path(sys.prefix) / "Lib" / "site-packages"

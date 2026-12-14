@@ -173,6 +173,7 @@ EN = {
     "rem Ellenőrzés": "rem Verify",
     "Nem futott le: a rendszergazdai jóváhagyás elmaradt.": "Not run: administrator approval was not given.",
     "(nincs kimenet)": "(no output)",
+    "Lefutott rendszergazdaként: {0}\nKilépési kód: {1}": "Ran as administrator: {0}\nExit code: {1}",
     "Tűzfal és hálózat": "Firewall and network",
     "<b>Cél:</b> Windows Defender tűzfal · helyi tároló · bejövő szabály (TCP, engedélyezés)":
         "<b>Target:</b> Windows Defender Firewall · local store · inbound rule (TCP, allow)",
@@ -245,6 +246,11 @@ EN = {
         "<br><span style='color:#b45309'>The current certificate authority is not valid for these new addresses: {0}. "
         "The server remains reachable by computer name; by IP only with a new certificate authority "
         "(which must be installed on the clients again).</span>",
+
+    "<br><span style='color:#b45309'>Ez a tanúsítványkiadó egy korábbi változattal készült, és a teljes belső hálózatra érvényes. Biztonsági okból javasolt egy újat készíteni (Új tanúsítványkiadó…), amely csak erre a gépre és az alhálózatára szól; utána a klienseken újra telepíteni kell.</span>":
+        "<br><span style='color:#b45309'>This certificate authority was created by an earlier version and is valid for the "
+        "entire internal network. For security reasons, creating a new one (New certificate authority…) is recommended; it is "
+        "valid only for this computer and its subnet. It must then be installed on the clients again.</span>",
 
     # ---------------------------------------------------------------- szerver és feldolgozás
     "Adj meg jelszót.": "Please set a password.",

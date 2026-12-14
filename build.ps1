@@ -39,6 +39,11 @@ Copy-Item viewer_template\lang\hu\translation.json build\potree\libs\potree\reso
   --exclude-module torch --exclude-module tensorflow --exclude-module matplotlib --exclude-module tkinter --exclude-module IPython `
   --distpath dist --workpath build\pyi main.py
 
+# A Qt Virtual Keyboard csak GPL-3 (vagy kereskedelmi) licenccel érhető el, és a program nem használja:
+# a PyInstaller Qt-hookja behúzná, ezért töröljük (a collect_licenses.py ellenőrzi, hogy nincs a csomagban).
+Get-ChildItem dist\PontfelhoRitkito\_internal\PySide6 -Recurse -Include Qt6VirtualKeyboard*.dll,qtvirtualkeyboardplugin.dll |
+  Remove-Item -Force
+
 .\.venv\Scripts\python installer\collect_licenses.py
 if ($LASTEXITCODE -ne 0) { throw "Licencek összegyűjtése sikertelen" }
 

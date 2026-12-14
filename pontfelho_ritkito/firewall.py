@@ -10,10 +10,8 @@ import ctypes
 import os
 import subprocess
 import sys
-import tempfile
 import threading
 from ctypes import wintypes
-from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QFont, QGuiApplication
@@ -58,11 +56,22 @@ def build_commands(name: str, mode: str, program: str, port: int, profiles: list
     ])
 
 
+def inline_command(script: str) -> str:
+    """A parancsok egyetlen cmd.exe-sorban (a „rem” megjegyzések nélkül).
+
+    Szándékosan nincs ideiglenes parancs- vagy kimeneti fájl: azt a felhasználó jogaival futó más program
+    a UAC-jóváhagyás előtt kicserélhetné, és az így rendszergazdaként futna, illetve a kimeneti fájl helyére
+    tett hivatkozással (junction) rendszergazdaként írhatna más fájlt. Az eredményt a hívó utána,
+    rendszergazda nélkül kérdezi le (query_rule)."""
+    lines = [ln.strip() for ln in script.replace("\r", "").split("\n")]
+    return " & ".join(ln for ln in lines if ln and not ln.lower().startswith(("rem ", "rem\t", "::")) and ln.lower() != "rem")
+
+
 def run_elevated(script: str) -> tuple[bool, str]:
-    """A parancsokat rendszergazdaként futtatja (UAC), és visszaadja a kimenetüket."""
-    d = Path(tempfile.mkdtemp(prefix="pr_fw_"))
-    cmd, out = d / "tuzfal.cmd", d / "kimenet.txt"
-    cmd.write_text("@echo on\r\nchcp 65001 >nul\r\n" + script + "\r\n", encoding="utf-8")
+    """A parancsokat rendszergazdaként futtatja (UAC). Visszaad: (lefutott-e, rövid eredmény)."""
+    line = inline_command(script)
+    if not line:
+        return False, tr("(nincs kimenet)")
 
     class SEI(ctypes.Structure):
         _fields_ = [("cbSize", wintypes.DWORD), ("fMask", ctypes.c_ulong), ("hwnd", wintypes.HWND),
@@ -73,16 +82,14 @@ def run_elevated(script: str) -> tuple[bool, str]:
 
     sei = SEI(cbSize=ctypes.sizeof(SEI), fMask=0x40, lpVerb="runas",   # SEE_MASK_NOCLOSEPROCESS
               lpFile=os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe"),
-              lpParameters=f'/d /c ""{cmd}" > "{out}" 2>&1"', nShow=0)
+              lpParameters=f'/d /s /c "{line}"', nShow=0)
     if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(sei)) or not sei.hProcess:
         return False, tr("Nem futott le: a rendszergazdai jóváhagyás elmaradt.")
     ctypes.windll.kernel32.WaitForSingleObject(sei.hProcess, 120_000)
+    code = wintypes.DWORD()
+    ctypes.windll.kernel32.GetExitCodeProcess(sei.hProcess, ctypes.byref(code))
     ctypes.windll.kernel32.CloseHandle(sei.hProcess)
-    try:
-        text = out.read_bytes().decode("utf-8", errors="replace")
-    except OSError:
-        text = tr("(nincs kimenet)")
-    return True, text
+    return True, tr("Lefutott rendszergazdaként: {0}\nKilépési kód: {1}").format(line, code.value)
 
 
 def query_rule(name: str) -> str:
