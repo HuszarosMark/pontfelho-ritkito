@@ -46,7 +46,7 @@ def build_commands(name: str, mode: str, program: str, port: int, profiles: list
     add.append("profile=" + (",".join(profiles) if profiles else "any"))
     add.append(f"remoteip={remoteip.strip() or 'any'}")
     add.append(f"localip={localip.strip() or 'any'}")
-    add += ["enable=yes", 'description="Pontfelho Ritkito halozati szerver (bejovo HTTP)"']
+    add += ["enable=yes", 'description="Pontfelho Ritkito halozati szerver (bejovo HTTP/HTTPS)"']
     return "\r\n".join([
         "rem Azonos nevű korábbi szabály törlése",
         f"{NETSH} advfirewall firewall delete rule name={q(name)} dir=in",

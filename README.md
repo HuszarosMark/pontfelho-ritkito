@@ -26,7 +26,10 @@ Egyszerű Windows-program pontfelhők (elsősorban **Leica LGSX**) ritkításár
      - Itt állítható a szerver figyelő címe is: több hálózatos (IoT + irodai) gépen csak a kiválasztott hálózati kártyán figyel.
      - Ha a tűzfalat csoportházirend (GPO/Intune) kezeli, a helyi szabály hatástalan lehet; ilyenkor a parancsot add át az informatikának.
      - A telepítő rendszergazdai telepítésnél egy alap szabályt is felajánl (program, tartományi és magán profil).
-   - A kapcsolat http, ezért csak megbízható belső hálózaton használd. Hálózati elérésnél a böngésző a flyover videó kódolását letiltja; videót a szervergépen megnyitott nézetből lehet készíteni.
+   - **HTTPS** (alapból bekapcsolva, „HTTPS (titkosított kapcsolat)” jelölő): a kliensek `https://<szerver-ip>:<port>/` címen érik el, a jelszó és az adatforgalom titkosítva (TLS 1.2/1.3) megy. Ha valaki `http://`-vel nyitja meg ugyanazt a portot, a szerver átirányítja HTTPS-re. A **HTTPS…** ablakban két mód van:
+     - **Saját helyi tanúsítványkiadó** (alap): a program létrehoz egy helyi CA-t, és azzal aláírja a szervertanúsítványt a gép összes címére és nevére. A klienseken a CA-t egyszer telepíteni kell, onnan nincs figyelmeztetés. A letöltés és az útmutató a `http://<szerver>:<port>/tanusitvany` oldalon van, a bejelentkező oldalról is elérhető. Az ujjlenyomat a HTTPS ablakban ellenőrizhető, a CA onnan menthető az informatikának (GPO/Intune). A CA névkorlátozott: csak magánhálózati címekre, a gép saját címeire és nevére érvényes, idegen oldalak hamisítására nem használható. Új IP-cím vagy lejárat előtt a szervertanúsítvány indításkor magától megújul.
+     - **Céges / saját tanúsítvány**: PEM tanúsítvány (lánccal) és jelszó nélküli kulcs.
+   - HTTPS nélkül a kapcsolat titkosítatlan: csak megbízható belső hálózaton használd. Ilyenkor a böngésző a flyover videó kódolását is letiltja.
 
 ## Fontos: LGSX mentés
 

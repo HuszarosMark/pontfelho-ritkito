@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pontfelhő Ritkító – tanúsítvány</title>
+<style>
+	* { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
+	body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f3f5f9; color: #1f2937; }
+	.card { width: min(620px, 94vw); background: #fff; border: 1px solid #e3e7ee; border-radius: 14px; padding: 28px; margin: 24px 0; }
+	h1 { font-size: 20px; margin: 0 0 4px; }
+	h2 { font-size: 15px; margin: 22px 0 8px; }
+	p, li { font-size: 14px; line-height: 1.5; }
+	.sub { color: #6b7280; margin: 0 0 18px; }
+	ol { padding-left: 20px; margin: 0; }
+	code { background: #f3f5f9; padding: 1px 5px; border-radius: 4px; font-family: Consolas, monospace; font-size: 13px; }
+	.fp { font-family: Consolas, monospace; font-size: 12px; word-break: break-all; background: #f3f5f9;
+	      border: 1px solid #e3e7ee; border-radius: 8px; padding: 10px; }
+	a.btn { display: inline-block; padding: 10px 16px; border-radius: 8px; background: #2563eb; color: #fff;
+	        font-weight: 600; text-decoration: none; font-size: 15px; }
+	.next { margin-top: 22px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="card">
+	<h1>Pontfelhő Ritkító</h1>
+	<p class="sub">Biztonságos (HTTPS) kapcsolat beállítása ezen a gépen – egyszer kell megcsinálni.</p>
+
+	<p>A szerver (<b>{{HOST}}</b>) a saját, helyi tanúsítványkiadójával titkosít. Ha ezt a gépén
+	megbízhatónak jelöli, a böngésző figyelmeztetés nélkül, lakattal nyitja meg az oldalt.
+	A tanúsítványkiadó csak helyi hálózati címekre és erre a szervernévre érvényes.</p>
+
+	<p><a class="btn" href="/ca.crt">Tanúsítvány letöltése</a></p>
+
+	<h2>Ellenőrzés</h2>
+	<p>A letöltött tanúsítvány SHA-256 ujjlenyomata egyezzen azzal, amit a szervergépen a program
+	a „Hálózati szerver › HTTPS…” ablakban mutat:</p>
+	<div class="fp">{{FP}}</div>
+
+	<h2>Windows (Edge, Chrome)</h2>
+	<ol>
+		<li>Nyissa meg a letöltött <code>.crt</code> fájlt › <b>Tanúsítvány telepítése…</b></li>
+		<li><b>Jelenlegi felhasználó</b> › Tovább.</li>
+		<li><b>Minden tanúsítvány tárolása a következő tárolóban</b> › Tallózás ›
+			<b>Megbízható legfelső szintű hitelesítésszolgáltatók</b> › Tovább › Befejezés › Igen.</li>
+		<li>Indítsa újra a böngészőt.</li>
+	</ol>
+
+	<h2>Firefox</h2>
+	<p>Beállítások › Adatvédelem és biztonság › Tanúsítványok › <b>Tanúsítványok megtekintése</b> ›
+	Hitelesítésszolgáltatók › Importálás › jelölje be: „Webhelyek azonosítása”.</p>
+
+	<h2>Sok gépre egyszerre</h2>
+	<p>Az informatika csoportházirenddel (GPO / Intune) is kiteheti a „Megbízható legfelső szintű
+	hitelesítésszolgáltatók” tárolóba.</p>
+
+	<p class="next">Ezután: <a id="go" href="/">a szerver megnyitása HTTPS-en</a></p>
+</div>
+<script>
+	// http-n nyitották meg: a továbblépés https-re mutasson
+	if (location.protocol === "http:") document.getElementById("go").href = "https://" + location.host + "/";
+</script>
+</body>
+</html>

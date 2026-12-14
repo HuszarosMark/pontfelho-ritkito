@@ -976,8 +976,11 @@ class MainWindow(QMainWindow):
         self.srv_auto.setChecked(bool(cfg.get("autostart", True)))
         self.srv_dl = QCheckBox("Letöltés engedélyezése")
         self.srv_dl.setChecked(bool(cfg.get("allow_download")))
+        self.srv_https = QCheckBox("HTTPS (titkosított kapcsolat)")
+        self.srv_https.setChecked(bool(cfg.get("https", True)))
         cs.addWidget(self.srv_auto)
         cs.addWidget(self.srv_dl)
+        cs.addWidget(self.srv_https)
         r = QHBoxLayout()
         self.b_srv_start = QPushButton("Indítás")
         self.b_srv_start.setObjectName("primary")
@@ -986,9 +989,12 @@ class MainWindow(QMainWindow):
         self.b_srv_stop.clicked.connect(self.stop_server)
         b_fw = QPushButton("Tűzfal / hálózat…")
         b_fw.clicked.connect(self._open_firewall)
+        b_tls = QPushButton("HTTPS…")
+        b_tls.clicked.connect(self._open_https)
         r.addWidget(self.b_srv_start)
         r.addWidget(self.b_srv_stop)
         r.addStretch(1)
+        r.addWidget(b_tls)
         r.addWidget(b_fw)
         cs.addLayout(r)
 
@@ -1043,7 +1049,8 @@ class MainWindow(QMainWindow):
                 return "A jelszó legyen legalább 6 karakter."
             cfg["pw_salt"], cfg["pw_hash"] = netsrv.hash_password(pw)
         cfg.update(port=self.srv_port.value(), library=self.srv_lib.text().strip(),
-                   autostart=self.srv_auto.isChecked(), allow_download=self.srv_dl.isChecked())
+                   autostart=self.srv_auto.isChecked(), allow_download=self.srv_dl.isChecked(),
+                   https=self.srv_https.isChecked())
         prob = netsrv.config_problem(cfg)
         if prob:
             return prob
@@ -1130,9 +1137,11 @@ class MainWindow(QMainWindow):
         if pid:
             st = netsrv.read_state()
             port = st.get("port")
-            links = " · ".join(f"<a href='http://{a}:{port}/'>http://{a}:{port}/</a>"
+            sch = st.get("scheme") or "http"
+            links = " · ".join(f"<a href='{sch}://{a}:{port}/'>{sch}://{a}:{port}/</a>"
                                for a in (st.get("addresses") or ["<gépnév>"]))
-            self.lbl_srv.setText(f"<span style='color:#15803d'>●</span> <b>Fut</b> · {links}")
+            lock = "🔒 " if sch == "https" else "<span style='color:#b45309'>titkosítatlan</span> · "
+            self.lbl_srv.setText(f"<span style='color:#15803d'>●</span> <b>Fut</b> · {lock}{links}")
             self.b_srv_start.setText("Alkalmazás")
             self.b_srv_stop.setEnabled(True)
             if self._tray is not None:
@@ -1145,6 +1154,12 @@ class MainWindow(QMainWindow):
             self.b_srv_stop.setEnabled(self._srv_want)
             if self._tray is not None and not self._srv_want:
                 self._tray.hide()
+
+    def _open_https(self):
+        from .https_dialog import HttpsDialog
+        if HttpsDialog(self).exec() and self._srv_pid():
+            QMessageBox.information(self, "Hálózati szerver", "A HTTPS beállítás megváltozott, a szerver újraindul.")
+            self.start_server()
 
     def _open_firewall(self):
         from .firewall import FirewallDialog

@@ -1,6 +1,6 @@
 """Hálózati szerver üzem: jelszóval védett webes portál a helyi hálózatra.
 
-A kliensek böngészőből érik el (http://<szerver>:<port>/). Látják a megosztott mappa Potree nézeteit és
+A kliensek böngészőből érik el (https://<szerver>:<port>/; HTTPS kikapcsolva http://). Látják a megosztott mappa Potree nézeteit és
 pontfelhő-fájljait, és a szerveren futtathatnak feldolgozást (tisztítás, ritkítás, Potree nézet készítése) –
 a számítás a szerver erőforrásait használja, a kliensen csak a megjelenítés fut (a böngésző videokártyáján).
 
@@ -22,6 +22,7 @@ import os
 import re
 import secrets
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -71,6 +72,8 @@ def log_path() -> Path:
 def default_config() -> dict:
     return {"port": DEFAULT_PORT, "pw_salt": "", "pw_hash": "", "library": "", "autostart": True,
             "allow_download": False, "bind": "0.0.0.0",
+            # HTTPS: "auto" = saját helyi CA + szervertanúsítvány, "own" = megadott PEM fájlok (tls.py)
+            "https": True, "tls_mode": "auto", "tls_cert": "", "tls_key": "",
             # tűzfal-szabály (a felület Tűzfal ablaka állítja)
             "fw_name": "Pontfelho Ritkito szerver", "fw_mode": "program_port", "fw_profiles": ["domain", "private"],
             "fw_remoteip": "LocalSubnet", "fw_localip": "any"}
@@ -498,6 +501,7 @@ class Handler(BaseHTTPRequestHandler):
     sys_version = ""
     timeout = 120
     app: App = None  # type: ignore[assignment]
+    tls = False                       # HTTPS-en fut-e (a süti ekkor Secure)
 
     def log_message(self, fmt, *args):   # a sikeres kéréseket nem naplózzuk (Potree: sok ezer kérés)
         pass
@@ -580,6 +584,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, _page("login.html"), "text/html; charset=utf-8")
         if path == "/favicon.ico":
             return self._send(204, b"", "image/x-icon")
+        if path in ("/tanusitvany", "/ca.crt"):
+            page = cert_page(self.app.cfg, path)
+            if page:
+                return self._send(200, page[0], page[1], page[2])
         if not self.app.valid(self._cookie()):
             if path.startswith("/api/"):
                 return self._json({"error": "Lépj be újra."}, 401)
@@ -674,7 +682,8 @@ class Handler(BaseHTTPRequestHandler):
             tok = self.app.new_session()
             _log(f"belépés: {ip}")
             return self._json({"ok": True}, 200, {
-                "Set-Cookie": f"pr_sid={tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_HOURS * 3600}"})
+                "Set-Cookie": f"pr_sid={tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_HOURS * 3600}"
+                              + ("; Secure" if self.tls else "")})
         if path == "/api/logout":
             self.app.drop(self._cookie())
             return self._json({"ok": True}, 200, {"Set-Cookie": "pr_sid=; Path=/; Max-Age=0"})
@@ -708,10 +717,89 @@ class _Server(ThreadingHTTPServer):
     allow_reuse_address = False      # Windowson a reuse két szervert engedne ugyanarra a portra
     request_queue_size = 64
 
+    ssl_ctx = None                   # HTTPS-nél a TLS-környezet
+    cfg: dict = {}
+
+    def finish_request(self, request, client_address):
+        """HTTPS-nél itt (a kérés saját szálában) történik a TLS kézfogás, így egy lassú kliens nem
+        tartja fel a többit. Ha a böngésző sima http://-vel jön ugyanerre a portra, átirányítjuk."""
+        if self.ssl_ctx is None:
+            return super().finish_request(request, client_address)
+        request.settimeout(15)
+        try:
+            first = request.recv(1, socket.MSG_PEEK)
+        except OSError:
+            return
+        if not first:
+            return
+        if first != b"\x16":            # nem TLS ClientHello → sima HTTP kérés
+            return _plain_http(request, self.cfg)
+        try:
+            tls_sock = self.ssl_ctx.wrap_socket(request, server_side=True)
+        except (ssl.SSLError, OSError):
+            return                        # pl. a kliens nem fogadta el a tanúsítványt
+        try:
+            super().finish_request(tls_sock, client_address)
+        finally:
+            try:
+                tls_sock.close()
+            except OSError:
+                pass
+
     def handle_error(self, request, client_address):   # a kapcsolatonkénti hibák ne kerüljenek a konzolra
         exc = sys.exc_info()[1]
         if not isinstance(exc, (ConnectionError, TimeoutError)):
             _log("kapcsolat hiba:\n" + traceback.format_exc())
+
+
+def cert_page(cfg: dict, path: str) -> tuple[bytes, str, dict] | None:
+    """A helyi CA letöltése és a telepítési útmutató (bejelentkezés nélkül is: nyilvános adat)."""
+    if path not in ("/tanusitvany", "/ca.crt") or not cfg.get("https") or cfg.get("tls_mode") == "own":
+        return None
+    from . import tls
+    ca = tls.ca_cert_path()
+    if not ca.exists():
+        return None
+    if path == "/ca.crt":
+        host = re.sub(r"[^A-Za-z0-9_-]", "_", socket.gethostname())
+        return ca.read_bytes(), "application/x-x509-ca-cert", {
+            "Content-Disposition": f'attachment; filename="PontfelhoRitkito-CA-{host}.crt"'}
+    html = _page("tanusitvany.html").decode("utf-8")
+    html = html.replace("{{FP}}", tls.fingerprint(ca)).replace("{{HOST}}", socket.gethostname())
+    return html.encode("utf-8"), "text/html; charset=utf-8", {}
+
+
+def _plain_http(sock: socket.socket, cfg: dict) -> None:
+    """Sima HTTP kérés a HTTPS portra: a tanúsítvány-oldalt kiszolgáljuk, minden mást átirányítunk."""
+    data = b""
+    try:
+        while b"\r\n\r\n" not in data and len(data) < 16384:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+        head = data.split(b"\r\n\r\n", 1)[0].decode("latin-1", "replace").split("\r\n")
+        parts = head[0].split(" ")
+        target = parts[1] if len(parts) >= 2 and parts[1].startswith("/") else "/"
+        host = next((h.split(":", 1)[1].strip() for h in head[1:] if h.lower().startswith("host:")), "")
+        if not re.fullmatch(r"[A-Za-z0-9.\-\[\]:]{1,255}", host):
+            host = ""
+        page = cert_page(cfg, urlparse(target).path)
+        if page:
+            body, ctype, extra = page
+            hdr = f"HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Length: {len(body)}\r\n" \
+                  + "".join(f"{k}: {v}\r\n" for k, v in extra.items()) \
+                  + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+            sock.sendall(hdr.encode("latin-1") + (body if parts[0] != "HEAD" else b""))
+        elif host:
+            body = "Ez a szerver csak HTTPS-en érhető el.".encode("utf-8")
+            sock.sendall((f"HTTP/1.1 301 Moved Permanently\r\nLocation: https://{host}{target}\r\n"
+                          f"Content-Type: text/plain; charset=utf-8\r\nContent-Length: {len(body)}\r\n"
+                          "Connection: close\r\n\r\n").encode("latin-1") + body)
+        else:
+            sock.sendall(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+    except OSError:
+        pass
 
 
 def run_server(cfg_file: str | None = None) -> int:
@@ -732,6 +820,16 @@ def run_server(cfg_file: str | None = None) -> int:
         state(state="error", error=prob)
         return EXIT_CONFIG
     port = int(cfg["port"])
+    ctx = None
+    if cfg.get("https"):
+        try:
+            from . import tls
+            ctx = tls.server_context(cfg)
+        except Exception as ex:  # noqa: BLE001
+            msg = str(ex) if isinstance(ex, RuntimeError) else f"HTTPS: {ex}"
+            _log(msg + "\n" + traceback.format_exc())
+            state(state="error", error=msg)
+            return EXIT_CONFIG
     try:
         httpd = _Server((cfg.get("bind") or "0.0.0.0", port), Handler)
     except OSError as ex:
@@ -739,13 +837,20 @@ def run_server(cfg_file: str | None = None) -> int:
         state(state="error", error=msg)
         _log(msg)
         return EXIT_CONFIG
+    httpd.ssl_ctx, httpd.cfg = ctx, cfg
     Handler.app = App(cfg)
-    _log(f"szerver indult: port {port}, mappa {cfg['library']}")
+    Handler.tls = ctx is not None
+    scheme = "https" if ctx else "http"
+    extra = {"scheme": scheme}
+    if ctx and cfg.get("tls_mode") != "own":
+        from . import tls
+        extra["ca_fp"] = tls.fingerprint(tls.ca_cert_path())
+    _log(f"szerver indult: {scheme}, port {port}, mappa {cfg['library']}")
 
     def beat():
         while True:
             b = cfg.get("bind") or "0.0.0.0"
-            state(state="running", bind=b, addresses=local_addresses() if b == "0.0.0.0" else [b])
+            state(state="running", bind=b, addresses=local_addresses() if b == "0.0.0.0" else [b], **extra)
             time.sleep(HEARTBEAT_SEC)
 
     threading.Thread(target=beat, daemon=True).start()

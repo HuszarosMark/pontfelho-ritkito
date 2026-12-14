@@ -16,6 +16,7 @@
 	button { margin-top: 16px; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: #2563eb;
 	         color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
 	button:disabled { background: #9ca3af; }
+	.ca { margin: 8px 0 0; font-size: 13px; } .ca a { color: #6b7280; }
 	.err { color: #b91c1c; font-size: 14px; min-height: 20px; margin-top: 12px; }
 </style>
 </head>
@@ -27,6 +28,7 @@
 	<input id="pw" type="password" autocomplete="current-password" autofocus required>
 	<button id="b">Belépés</button>
 	<div class="err" id="err"></div>
+	<p class="ca"><a href="/tanusitvany">Biztonsági figyelmeztetést kapott? Tanúsítvány telepítése</a></p>
 </form>
 <script>
 document.getElementById("f").onsubmit = async e => {
