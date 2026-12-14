@@ -22,6 +22,7 @@ import json
 import socket
 import ssl
 from pathlib import Path
+from .i18n import tr
 
 CA_DAYS = 3650
 SERVER_DAYS = 397          # Apple/Chrome szabály: legfeljebb ~13 hónapos szervertanúsítvány
@@ -237,9 +238,9 @@ def server_context(cfg: dict) -> ssl.SSLContext:
     if cfg.get("tls_mode") == "own":
         cert, key = cfg.get("tls_cert") or "", cfg.get("tls_key") or ""
         if not cert or not Path(cert).is_file():
-            raise RuntimeError("HTTPS: nem található a megadott tanúsítványfájl.")
+            raise RuntimeError(tr("HTTPS: nem található a megadott tanúsítványfájl."))
         if key and not Path(key).is_file():
-            raise RuntimeError("HTTPS: nem található a megadott kulcsfájl.")
+            raise RuntimeError(tr("HTTPS: nem található a megadott kulcsfájl."))
     else:
         c, k = ensure_auto_certs(cfg.get("bind") or "0.0.0.0")
         cert, key = str(c), str(k)
@@ -248,5 +249,5 @@ def server_context(cfg: dict) -> ssl.SSLContext:
     try:
         ctx.load_cert_chain(cert, key or None)
     except (ssl.SSLError, OSError) as ex:
-        raise RuntimeError(f"HTTPS: a tanúsítvány vagy a kulcs nem tölthető be ({ex}).") from ex
+        raise RuntimeError(tr('HTTPS: a tanúsítvány vagy a kulcs nem tölthető be ({0}).').format(ex)) from ex
     return ctx

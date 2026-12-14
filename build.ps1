@@ -35,7 +35,7 @@ Copy-Item viewer_template\lang\hu\translation.json build\potree\libs\potree\reso
 .\.venv\Scripts\pyinstaller --noconfirm --clean --windowed --name PontfelhoRitkito --icon assets\icon.ico `
   --add-binary "build\lgsx_reader\LgsxReader.exe;lgsx_reader" --add-data "build\potree;potree" --add-data "assets\icon.png;assets" --add-data "pontfelho_ritkito\web;pontfelho_ritkito\web" --collect-all pyfqmr `
   --collect-binaries open3d --collect-data open3d --collect-all pye57 --collect-all lazrs --collect-submodules laspy `
-  --hidden-import pontfelho_ritkito.gui --hidden-import pontfelho_ritkito.server --hidden-import pontfelho_ritkito.firewall --hidden-import pontfelho_ritkito.tls --hidden-import pontfelho_ritkito.https_dialog `
+  --hidden-import pontfelho_ritkito.gui --hidden-import pontfelho_ritkito.server --hidden-import pontfelho_ritkito.firewall --hidden-import pontfelho_ritkito.tls --hidden-import pontfelho_ritkito.https_dialog --hidden-import pontfelho_ritkito.i18n --hidden-import pontfelho_ritkito.i18n_en `
   --exclude-module torch --exclude-module tensorflow --exclude-module matplotlib --exclude-module tkinter --exclude-module IPython `
   --distpath dist --workpath build\pyi main.py
 

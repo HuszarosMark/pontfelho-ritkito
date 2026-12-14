@@ -8,6 +8,10 @@ using System.Text;
 
 internal static class Program
 {
+    // a program nyelve (a Pontfelhő Ritkító adja át: PR_LANG=hu|en)
+    private static bool En = Environment.GetEnvironmentVariable("PR_LANG") == "en";
+    private static string L(string hu, string en) => En ? en : hu;
+
     private static readonly Dictionary<string, string> Mime = new(StringComparer.OrdinalIgnoreCase)
     {
         [".html"] = "text/html; charset=utf-8", [".js"] = "text/javascript; charset=utf-8",
@@ -24,9 +28,15 @@ internal static class Program
         string root = Path.GetFullPath(args.Length > 0 && !args[0].StartsWith("--") ? args[0] : AppContext.BaseDirectory)
             .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         bool noBrowser = args.Contains("--no-browser");
+        try   // a nézet nyelve: a program a mentéskor írja az ui/lang.js-be
+        {
+            string lang = Path.Combine(root, "ui", "lang.js");
+            if (File.Exists(lang)) En = File.ReadAllText(lang).Contains("\"en\"");
+        }
+        catch { }
         if (!File.Exists(Path.Combine(root, "index.html")))
         {
-            Console.Error.WriteLine("Nem található index.html ebben a mappában: " + root);
+            Console.Error.WriteLine(L("Nem található index.html ebben a mappában: ", "index.html not found in this folder: ") + root);
             return 1;
         }
 
@@ -35,8 +45,9 @@ internal static class Program
         string prefix = $"http://127.0.0.1:{port}/";
         listener.Prefixes.Add(prefix);
         listener.Start();
-        Console.WriteLine("Pontfelhő nézet fut: " + prefix);
-        Console.WriteLine("Csak ezen a gépen érhető el. Bezáráshoz zárd be ezt az ablakot.");
+        Console.WriteLine(L("Pontfelhő nézet fut: ", "Point cloud view running: ") + prefix);
+        Console.WriteLine(L("Csak ezen a gépen érhető el. Bezáráshoz zárd be ezt az ablakot.",
+                            "Only accessible from this computer. Close this window to stop."));
         Console.WriteLine("PORT " + port);
         if (!noBrowser)
             OpenBrowser(prefix + "index.html", args.Contains("--default-browser"));
@@ -68,10 +79,10 @@ internal static class Program
                                              "--no-first-run", "--no-default-browser-check", "--new-window", url })
                     psi.ArgumentList.Add(a);
                 Process.Start(psi);
-                Console.WriteLine("Böngésző: " + exe + " (dedikált videokártya kérve)");
+                Console.WriteLine(L("Böngésző: ", "Browser: ") + exe + L(" (dedikált videokártya kérve)", " (dedicated GPU requested)"));
                 return;
             }
-            catch (Exception e) { Console.WriteLine("A böngésző nem indítható közvetlenül: " + e.Message); }
+            catch (Exception e) { Console.WriteLine(L("A böngésző nem indítható közvetlenül: ", "Could not start the browser directly: ") + e.Message); }
         }
         Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
     }

@@ -118,6 +118,8 @@
 		<div>A nézet nem indult el.<br>Indítás: <b>Megnyitas.bat</b></div>
 	</div>
 
+	<script src="./ui/lang.js"></script>
+	<script src="./ui/i18n.js"></script>
 	<script src="./libs/jquery/jquery-3.1.1.min.js"></script>
 	<script src="./libs/spectrum/spectrum.js"></script>
 	<script src="./libs/jquery-ui/jquery-ui.min.js"></script>
@@ -267,11 +269,11 @@
 		}
 
 		viewer.loadGUI(() => {
-			i18n.setLng("hu", () => $("body").i18n());   // a fordítás aszinkron töltődik – utána alkalmazzuk
+			i18n.setLng(PR_LANG, () => $("body").i18n());   // a fordítás aszinkron töltődik – utána alkalmazzuk
 			const side = document.getElementById("potree_sidebar_container");
-			translateSidebar(side);
+			if (PR_LANG === "hu") translateSidebar(side);
 			$("#msaa").closest("li").hide();          // a menü második „Box” kapcsolója (élsimítás) – nem használjuk
-			new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(x => {
+			if (PR_LANG === "hu") new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(x => {
 				if (x.nodeType === 1) translateSidebar(x);
 				else if (x.nodeType === 3 && HU[x.nodeValue.trim()]) x.nodeValue = HU[x.nodeValue.trim()];
 			}))).observe(side, { childList: true, subtree: true });
@@ -392,7 +394,7 @@
 			$mx.on("input", () => { setMaxSize(m, parseFloat($mx.val())); showMax(); });
 			showMax();
 			const $nr = $("#pr_near"), $nrv = $("#pr_near_v");
-			const showNear = () => { $nr.val(window.prNearClip); $nrv.text(window.prNearClip > 0 ? window.prNearClip.toFixed(1).replace(".", ",") + " m" : "ki"); };
+			const showNear = () => { $nr.val(window.prNearClip); $nrv.text(window.prNearClip > 0 ? PR_NUM(window.prNearClip.toFixed(1)) + " m" : T("ki")); };
 			$nr.on("input", () => { window.prNearClip = parseFloat($nr.val()); showNear(); });
 			showNear();
 			const $b = $("#pr_budget"), $bn = $("#pr_budget_n"), $s = $("#pr_size"), $sv = $("#pr_size_v");
@@ -438,18 +440,18 @@
 			// állapot: mennyi pont látszik, és mi korlátozza
 			let total = 0;
 			fetch("./pointcloud/metadata.json").then(r => r.json()).then(md => total = md.points || 0).catch(() => {});
-			const fmt = n => (n / 1e6).toFixed(n < 1e7 ? 2 : 1).replace(".", ",") + " M";
+			const fmt = n => PR_NUM((n / 1e6).toFixed(n < 1e7 ? 2 : 1)) + " M";
 			setInterval(() => {
 				// numVisiblePoints a még be nem töltött, de kért csomópontokat is számolja → a valóban kirajzoltat mutatjuk
 				const want = pc.numVisiblePoints || 0, bud = Potree.pointBudget;
 				const vis = (pc.visibleNodes || []).reduce((n, x) => n + (x.geometryNode ? x.geometryNode.numPoints : 0), 0);
 				let why;
-				if (total && vis >= total * 0.995) why = "teljes felhő";
-				else if (vis < want * 0.98) why = "betöltés…";
-				else if (want >= bud * 0.97) why = "pontkeret-korlát";
-				else if (Potree.numNodesLoading > 0) why = "betöltés…";
-				else why = "részletességi szint";
-				$("#pr_stat").html(`<b>${fmt(vis)}</b>` + (total ? ` / ${fmt(total)}` : "") + ` pont · ${why}`);
+				if (total && vis >= total * 0.995) why = T("teljes felhő");
+				else if (vis < want * 0.98) why = T("betöltés…");
+				else if (want >= bud * 0.97) why = T("pontkeret-korlát");
+				else if (Potree.numNodesLoading > 0) why = T("betöltés…");
+				else why = T("részletességi szint");
+				$("#pr_stat").html(`<b>${fmt(vis)}</b>` + (total ? ` / ${fmt(total)}` : "") + ` ${T("pont")} · ${why}`);
 			}, 500);
 			showBudget(); showSize(); showMode();
 		}

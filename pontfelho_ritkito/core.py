@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 import numpy as np
+from .i18n import tr, fmt_n, LANG
 
 # A nehéz modulokat a fő szálon, induláskor töltjük be (szálbeli import a PySide-dal ütközhet).
 import laspy
@@ -27,8 +28,8 @@ ProgressCb = Optional[Callable[[float, str], None]]
 # Formátumok, amelyeket a beépített LgsxReader (PclIO) olvas
 HELPER_EXTS = {".lgsx", ".lgs", ".pts", ".ptx", ".ptg", ".rcs", ".rcp", ".fls", ".pcd", ".xyz", ".txt", ".csv", ".asc"}
 INPUT_FILTER = (
-    "Pontfelhők (*.lgsx *.lgs *.e57 *.las *.laz *.ply *.pts *.ptx *.ptg *.rcs *.rcp *.pcd *.xyz *.txt *.csv);;"
-    "Leica LGSX (*.lgsx *.lgs);;E57 (*.e57);;LAS/LAZ (*.las *.laz);;Minden fájl (*.*)"
+    tr("Pontfelhők (*.lgsx *.lgs *.e57 *.las *.laz *.ply *.pts *.ptx *.ptg *.rcs *.rcp *.pcd *.xyz *.txt *.csv);;"
+    "Leica LGSX (*.lgsx *.lgs);;E57 (*.e57);;LAS/LAZ (*.las *.laz);;Minden fájl (*.*)")
 )
 OUTPUT_FORMATS = {
     "E57 (*.e57)": ".e57",
@@ -37,8 +38,8 @@ OUTPUT_FORMATS = {
     "PTS (*.pts)": ".pts",
     "PLY (*.ply)": ".ply",
     "XYZ (*.xyz)": ".xyz",
-    "CSV – pontok, mm (*.csv)": ".csv",
-    "Webes nézet (mappa)": "",
+    tr("CSV – pontok, mm (*.csv)"): ".csv",
+    tr("Webes nézet (mappa)"): "",
 }
 
 NX_CSV_WARN = 100_000  # ennél több pont az NX-ben már nagyon lassú (minden pont külön objektum)
@@ -60,7 +61,7 @@ def helper_exe() -> Path:
     for c in candidates:
         if c.exists():
             return c
-    raise FileNotFoundError("Nem található a LgsxReader.exe segédprogram (LGSX olvasó).")
+    raise FileNotFoundError(tr("Nem található a LgsxReader.exe segédprogram (LGSX olvasó)."))
 
 
 @dataclass
@@ -119,7 +120,7 @@ def read_info(path: str) -> CloudInfo:
     out = subprocess.run([str(helper_exe()), "info", path], capture_output=True, text=True,
                          encoding="utf-8", creationflags=_creationflags())
     if out.returncode != 0:
-        raise RuntimeError(out.stderr.strip() or f"LgsxReader hiba ({out.returncode})")
+        raise RuntimeError(out.stderr.strip() or tr("LgsxReader hiba ({0})").format(out.returncode))
     d = json.loads(out.stdout)
     return CloudInfo(path, d["kind"], int(d["pointCount"]),
                      tuple(d["bounds"]) if d.get("bounds") else None,
@@ -144,7 +145,7 @@ def load_cloud(path: str, step: int = 1, progress: ProgressCb = None) -> PointCl
     ext = Path(path).suffix.lower()
     step = max(1, int(step))
     p = progress or (lambda f, m: None)
-    p(0.0, "Beolvasás…")
+    p(0.0, tr("Beolvasás…"))
 
     if ext in (".las", ".laz"):
         las = laspy.read(path)
@@ -186,11 +187,11 @@ def load_cloud(path: str, step: int = 1, progress: ProgressCb = None) -> PointCl
         pc = _load_via_helper(path, step, p)
 
     if len(pc) == 0:
-        raise RuntimeError("A fájlból egyetlen pontot sem sikerült beolvasni.")
+        raise RuntimeError(tr("A fájlból egyetlen pontot sem sikerült beolvasni."))
     finite = np.isfinite(pc.xyz).all(axis=1)
     if not finite.all():
         pc = pc.subset(finite)
-    p(1.0, f"Beolvasva: {len(pc):,} pont".replace(",", " "))
+    p(1.0, tr("Beolvasva: {0} pont").format(fmt_n(len(pc))))
     return pc
 
 
@@ -208,21 +209,21 @@ def _load_via_helper(path: str, step: int, p) -> PointCloud:
             parts = line.split()
             if parts and parts[0] == "PROGRESS":
                 done, total = int(parts[1]), max(1, int(parts[2]))
-                p(min(0.9, done / total * 0.9), f"LGSX dekódolás: {done:,} pont".replace(",", " "))
+                p(min(0.9, done / total * 0.9), tr('LGSX dekódolás: {0} pont').format(fmt_n(done)))
         rc = proc.wait()
         t_err.join(5)
         err = "".join(err_lines).strip()
         if rc != 0:
-            raise RuntimeError(err or "LgsxReader hiba")
+            raise RuntimeError(err or tr("LgsxReader hiba"))
         with open(tmp, "rb") as f:
             if f.read(4) != b"PCLB":
-                raise RuntimeError("Hibás köztes fájl")
+                raise RuntimeError(tr("Hibás köztes fájl"))
             f.read(4)
             flags = f.read(1)[0]
             n = int(np.frombuffer(f.read(8), "<i8")[0])
         if n == 0:
-            raise RuntimeError("A fájlból egyetlen pontot sem sikerült beolvasni.\n" + err)
-        p(0.92, "Pontok átvétele…")
+            raise RuntimeError(tr("A fájlból egyetlen pontot sem sikerült beolvasni.\n") + err)
+        p(0.92, tr("Pontok átvétele…"))
         dt = np.dtype([("x", "<f8"), ("y", "<f8"), ("z", "<f8"),
                        ("r", "u1"), ("g", "u1"), ("b", "u1"), ("i", "<f4")])
         rec = np.memmap(tmp, dtype=dt, mode="r", offset=17, shape=(n,))  # nem duplikálja a memóriát
@@ -350,14 +351,14 @@ def find_floating(xyz: np.ndarray, link: float, min_pts: int, progress: Progress
     mn = xyz.min(axis=0)
     dims = (np.floor((xyz.max(axis=0) - mn) / link).astype(np.int64) + 3)   # +1 szegély mindkét oldalon
     if float(dims[0]) * float(dims[1]) * float(dims[2]) >= 9e18:
-        raise ValueError("Túl kicsi kapcsolódási távolság ehhez a kiterjedéshez.")
+        raise ValueError(tr("Túl kicsi kapcsolódási távolság ehhez a kiterjedéshez."))
 
-    p(0.05, "Tisztítás: rácskockák kiosztása…")
+    p(0.05, tr("Tisztítás: rácskockák kiosztása…"))
     key = np.floor((xyz[:, 0] - mn[0]) / link).astype(np.int64) + 1
     for ax in (1, 2):
         key *= dims[ax]
         key += np.floor((xyz[:, ax] - mn[ax]) / link).astype(np.int64) + 1
-    p(0.15, "Tisztítás: foglalt kockák rendezése…")
+    p(0.15, tr("Tisztítás: foglalt kockák rendezése…"))
     vox, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
     del key
     inv = inv.astype(np.int32 if len(vox) < 2**31 else np.int64, copy=False)
@@ -369,7 +370,7 @@ def find_floating(xyz: np.ndarray, link: float, min_pts: int, progress: Progress
     stride = np.array([dims[1] * dims[2], dims[2], 1], dtype=np.int64)
     lab = np.arange(m, dtype=np.int64)
     for k, o in enumerate(offs):
-        p(0.25 + 0.6 * k / len(offs), f"Tisztítás: összefüggő részek keresése ({k + 1}/{len(offs)})…")
+        p(0.25 + 0.6 * k / len(offs), tr('Tisztítás: összefüggő részek keresése ({0}/{1})…').format(k + 1, len(offs)))
         nb = vox + int(np.dot(o, stride))           # a szegély miatt nem csordul át a rács szélén
         j = np.searchsorted(vox, nb)
         j[j == m] = 0
@@ -386,7 +387,7 @@ def find_floating(xyz: np.ndarray, link: float, min_pts: int, progress: Progress
         _, comp = connected_components(g, directed=False)
         lab = comp[lab]
         del g, a, b, nb, j, hit
-    p(0.9, "Tisztítás: csoportok mérete…")
+    p(0.9, tr("Tisztítás: csoportok mérete…"))
     _, lab = np.unique(lab, return_inverse=True)
     size = np.bincount(lab, weights=cnt).astype(np.int64)
     keep_group = size >= max(1, int(min_pts))
@@ -412,12 +413,12 @@ def _local_counts(xyz: np.ndarray, cell: float, p=None, lo=0.0, hi=1.0):
     mn = xyz.min(axis=0)
     dims = (np.floor((xyz.max(axis=0) - mn) / cell).astype(np.int64) + 3)
     if float(dims[0]) * float(dims[1]) * float(dims[2]) >= 9e18:
-        raise ValueError("Túl kicsi környezetméret ehhez a kiterjedéshez.")
+        raise ValueError(tr("Túl kicsi környezetméret ehhez a kiterjedéshez."))
     key = np.floor((xyz[:, 0] - mn[0]) / cell).astype(np.int64) + 1
     for ax in (1, 2):
         key *= dims[ax]
         key += np.floor((xyz[:, ax] - mn[ax]) / cell).astype(np.int64) + 1
-    p(lo + 0.1 * (hi - lo), "Ritka területek: foglalt kockák rendezése…")
+    p(lo + 0.1 * (hi - lo), tr("Ritka területek: foglalt kockák rendezése…"))
     vox, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
     del key
     inv = inv.astype(np.int32 if len(vox) < 2**31 else np.int64, copy=False)
@@ -426,7 +427,7 @@ def _local_counts(xyz: np.ndarray, cell: float, p=None, lo=0.0, hi=1.0):
     local = np.zeros(m, np.int64)
     offs = [(dx, dy, dz) for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1)]
     for k, o in enumerate(offs):
-        p(lo + (0.2 + 0.8 * k / len(offs)) * (hi - lo), f"Ritka területek: helyi sűrűség ({k + 1}/{len(offs)})…")
+        p(lo + (0.2 + 0.8 * k / len(offs)) * (hi - lo), tr('Ritka területek: helyi sűrűség ({0}/{1})…').format(k + 1, len(offs)))
         nb = vox + int(np.dot(o, stride))
         j = np.searchsorted(vox, nb)
         j[j == m] = 0
@@ -471,10 +472,10 @@ def find_sparse(xyz: np.ndarray, cell: float, frac: float, progress: ProgressCb 
     if n == 0 or frac <= 0:
         return np.ones(n, bool), {"removed": 0, "median": 0, "limit": 0, "cell": cell}
     if cell <= 0:
-        p(0.02, "Ritka területek: környezetméret megválasztása…")
+        p(0.02, tr("Ritka területek: környezetméret megválasztása…"))
         cell = auto_sparse_cell(xyz)
     local, inv, cnt = _local_counts(xyz, cell, p, 0.1, 0.9)
-    p(0.92, "Ritka területek: küszöb…")
+    p(0.92, tr("Ritka területek: küszöb…"))
     median = _weighted_median(local, cnt)
     limit = frac * median
     keep = (local >= limit)[inv]
@@ -514,7 +515,7 @@ def remove_floating(pc: PointCloud, link: float, min_pts: int, progress: Progres
 def export_cloud(pc: PointCloud, path: str, progress: ProgressCb = None) -> None:
     ext = Path(path).suffix.lower()
     p = progress or (lambda f, m: None)
-    p(0.1, f"Mentés: {Path(path).name}")
+    p(0.1, tr('Mentés: {0}').format(Path(path).name))
     tmp = path + ".tmp" + ext
     if ext in (".las", ".laz"):
         fmt = 7 if pc.rgb is not None else 6
@@ -552,9 +553,9 @@ def export_cloud(pc: PointCloud, path: str, progress: ProgressCb = None) -> None
     elif ext == ".csv":
         _write_nx_csv(pc, tmp)
     else:
-        raise ValueError(f"Nem támogatott kimeneti formátum: {ext}")
+        raise ValueError(tr('Nem támogatott kimeneti formátum: {0}').format(ext))
     os.replace(tmp, path)
-    p(1.0, f"Mentve: {path}")
+    p(1.0, tr("Mentve: {0}").format(path))
 
 
 def _write_ply(pc: PointCloud, path: str) -> None:
@@ -622,8 +623,7 @@ def plan_stl(n_points: int, spacing: float, tol: float) -> dict:
     tiles = 1 if est <= STL_TILE_POINTS else 2 ** math.ceil(math.log2(est / STL_TILE_POINTS))
     warn = []
     if tol < spacing:
-        warn.append(f"A kért pontosság ({tol * 1000:.1f} mm) finomabb, mint a pontfelhő pontköze "
-                    f"({spacing * 1000:.1f} mm) – a háló ennél részletesebb nem lehet.")
+        warn.append(tr('A kért pontosság ({0:.1f} mm) finomabb, mint a pontfelhő pontköze ({1:.1f} mm) – a háló ennél részletesebb nem lehet.').format(tol * 1000, spacing * 1000))
     return {"tol": tol, "voxel": voxel, "points": est, "tiles": tiles,
             "seconds": tiles * STL_SEC_PER_TILE + 10, "warnings": warn}
 
@@ -728,7 +728,7 @@ def export_stl(pc: PointCloud, path: str, tol: float, spacing: float = 0.0,
         spacing = estimate_spacing(pc.xyz)
     plan = plan_stl(len(pc), spacing, tol)
     voxel = plan["voxel"]
-    p(0.01, f"Mintavétel {voxel * 1000:.1f} mm-es rácsra…")
+    p(0.01, tr('Mintavétel {0:.1f} mm-es rácsra…').format(voxel * 1000))
     work = voxel_downsample(pc, voxel) if voxel > spacing * 1.05 else pc
     offset = np.floor(work.xyz.mean(axis=0))
     xyz = work.xyz - offset
@@ -745,20 +745,20 @@ def export_stl(pc: PointCloud, path: str, tol: float, spacing: float = 0.0,
     for ti, (x0, x1, y0, y1) in enumerate(tiles):
         base = ti / len(tiles)
         step = 1 / len(tiles)
-        tp = lambda f, m: p(0.03 + 0.92 * (base + step * f), f"Csempe {ti + 1}/{len(tiles)}: {m}")
+        tp = lambda f, m: p(0.03 + 0.92 * (base + step * f), tr("Csempe {0}/{1}: {2}").format(ti + 1, len(tiles), m))
         x, y = xyz[:, 0], xyz[:, 1]
         sel = (x >= x0 - margin) & (x < x1 + margin) & (y >= y0 - margin) & (y < y1 + margin)
         pts = xyz[sel]
         core_m = (pts[:, 0] >= x0) & (pts[:, 0] < x1) & (pts[:, 1] >= y0) & (pts[:, 1] < y1)
         if core_m.sum() < 50:
             continue
-        tp(0.0, f"normálvektorok ({len(pts):,} pont)".replace(",", " "))
+        tp(0.0, tr('normálvektorok ({0} pont)').format(fmt_n(len(pts))))
         pcd = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(pts))
         pcd.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(radius=voxel * 5, max_nn=30))
         _orient_normals(pcd, voxel)
         ext = float((pts.max(axis=0) - pts.min(axis=0)).max())
         depth = int(np.clip(math.ceil(math.log2(max(ext * 1.1 / voxel, 2))), 6, STL_MAX_DEPTH))
-        tp(0.35, f"felületillesztés (mélység {depth})")
+        tp(0.35, tr('felületillesztés (mélység {0})').format(depth))
         mesh, dens = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(pcd, depth=depth, linear_fit=True)
         dens = np.asarray(dens)
         mesh.remove_vertices_by_mask(dens < np.quantile(dens, 0.04))
@@ -776,7 +776,7 @@ def export_stl(pc: PointCloud, path: str, tol: float, spacing: float = 0.0,
         check = pts[core_m]
         if len(check) > 200_000:
             check = check[rng.choice(len(check), 200_000, replace=False)]
-        tp(0.75, "egyszerűsítés a pontosság megtartásával")
+        tp(0.75, tr("egyszerűsítés a pontosság megtartásával"))
         best, best_d = _simplify_to_tolerance(mesh, check, tol)
         if np.quantile(best_d, 0.95) > tol:
             fallback += 1
@@ -786,8 +786,8 @@ def export_stl(pc: PointCloud, path: str, tol: float, spacing: float = 0.0,
         nv += len(best.vertices)
 
     if not tris_all:
-        raise RuntimeError("Nem sikerült felületet illeszteni a pontfelhőre.")
-    p(0.96, "Csempék összefűzése…")
+        raise RuntimeError(tr("Nem sikerült felületet illeszteni a pontfelhőre."))
+    p(0.96, tr("Csempék összefűzése…"))
     mesh = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(np.vstack(verts_all)),
                                      o3d.utility.Vector3iVector(np.vstack(tris_all)))
     mesh.remove_duplicated_vertices()
@@ -798,15 +798,14 @@ def export_stl(pc: PointCloud, path: str, tol: float, spacing: float = 0.0,
     verts = verts - verts.min(axis=0) if to_origin else verts + offset
     mesh.vertices = o3d.utility.Vector3dVector(verts * scale)
     mesh.compute_triangle_normals()
-    p(0.98, "STL írása…")
+    p(0.98, tr("STL írása…"))
     if not o3d.io.write_triangle_mesh(path, mesh, write_ascii=False):
-        raise RuntimeError("Az STL fájl írása nem sikerült.")
+        raise RuntimeError(tr("Az STL fájl írása nem sikerült."))
     d = np.concatenate(dist_samples)
     res = {"triangles": len(mesh.triangles), "tiles": len(tiles), "voxel": voxel,
            "p50": float(np.median(d)), "p95": float(np.quantile(d, 0.95)), "within": float((d <= tol).mean()),
            "fallback_tiles": fallback, "seconds": time.time() - t0, "warnings": plan["warnings"]}
-    p(1.0, f"STL mentve: {res['triangles']:,} háromszög, 95%-os eltérés {res['p95'] * 1000:.1f} mm"
-        .replace(",", " "))
+    p(1.0, tr('STL mentve: {0} háromszög, 95%-os eltérés {1:.1f} mm').format(fmt_n(res['triangles']), res['p95'] * 1000))
     return res
 
 
@@ -825,7 +824,7 @@ def potree_dir() -> Path:
     for c in candidates:
         if (c / "converter" / "PotreeConverter.exe").exists():
             return c
-    raise FileNotFoundError("Hiányzó programösszetevő: nézet-konverter.")
+    raise FileNotFoundError(tr("Hiányzó programösszetevő: nézet-konverter."))
 
 
 def potree_target_status(path: str) -> str:
@@ -849,7 +848,7 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
     out = Path(outdir)
     status = potree_target_status(outdir)
     if status == "foreign":
-        raise RuntimeError(f"A célmappa nem üres, és nem nézetmappa:\n{outdir}")
+        raise RuntimeError(tr('A célmappa nem üres, és nem nézetmappa:\n{0}').format(outdir))
     if status == "ours":
         # előbb átnevezzük: ha a nézet még fut (zárolt fájlok), semmi nem törlődik félúton
         old = out.with_name(out.name + ".regi_torlendo")
@@ -857,8 +856,8 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
         try:
             out.rename(old)
         except OSError:
-            raise RuntimeError("A korábbi nézet használatban van. "
-                               "Zárd be, és próbáld újra.") from None
+            raise RuntimeError(tr("A korábbi nézet használatban van. "
+                               "Zárd be, és próbáld újra.")) from None
         shutil.rmtree(old, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
     title = title or out.name
@@ -866,7 +865,7 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
     tmpdir = Path(tempfile.mkdtemp(prefix="potree_"))
     try:
         las = tmpdir / "cloud.las"
-        p(0.02, "Ideiglenes LAS írása…")
+        p(0.02, tr("Ideiglenes LAS írása…"))
         export_cloud(pc, str(las))
         # a pozíciót a konverter magától hozzáadja; ha megadnánk, kétszer kerülne a metaadatba (hibás JSON)
         attrs = (["rgb"] if pc.rgb is not None else []) + (["intensity"] if pc.intensity is not None else [])
@@ -879,13 +878,13 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
             tail = (tail + [line.rstrip()])[-15:]
             m = re.match(r"\[(\d+)%", line)
             if m:
-                p(0.1 + 0.8 * int(m.group(1)) / 100, f"Nézet konvertálása: {m.group(1)}%")
+                p(0.1 + 0.8 * int(m.group(1)) / 100, tr('Nézet konvertálása: {0}%').format(m.group(1)))
         if proc.wait() != 0 or not (out / "pointcloud" / "metadata.json").exists():
-            raise RuntimeError("A nézet-konverzió hibával leállt:\n" + "\n".join(tail))
+            raise RuntimeError(tr("A nézet-konverzió hibával leállt:\n") + "\n".join(tail))
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 
-    p(0.92, "Nézőoldal másolása…")
+    p(0.92, tr("Nézőoldal másolása…"))
     for junk in ("log.txt",):
         (out / "pointcloud" / junk).unlink(missing_ok=True)
     shutil.copytree(res / "libs", out / "libs", dirs_exist_ok=True)
@@ -897,12 +896,22 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
     html = (res / "index.html").read_text(encoding="utf-8")
     safe_title = (title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                   .replace('"', "&quot;").replace("\\", "/"))
+    bat = "Open view.bat" if LANG == "en" else "Megnyitas.bat"
+    if LANG == "en":   # a sablon magyar; a többi feliratot a nézőoldal ui/i18n.js-e fordítja
+        for a, b in (('<html lang="hu">', '<html lang="en">'),
+                     ("– Pontfelhő nézet</title>", "– Point cloud view</title>"),
+                     ("{{POINTS}} pont · Pontfelhő Ritkító", "{{POINTS}} points · Point Cloud Thinner"),
+                     ("A nézet nem indult el.<br>Indítás: <b>Megnyitas.bat</b>",
+                      f"The view did not start.<br>Start it with: <b>{bat}</b>")):
+            html = html.replace(a, b)
     html = (html.replace("{{TITLE}}", safe_title).replace("{{ATTRIBUTE}}", attribute)
-            .replace("{{POINTS}}", f"{len(pc):,}".replace(",", " ")))
+            .replace("{{POINTS}}", fmt_n(len(pc))))
     (out / "index.html").write_text(html, encoding="utf-8")
-    (out / "Megnyitas.bat").write_text('@echo off\r\nstart "" "%~dp0PontfelhoNezo.exe"\r\n', encoding="ascii")
-    (out / POTREE_MARKER).write_text("Pontfelhő Ritkító – Potree nézet\n", encoding="utf-8")
-    p(1.0, f"Potree nézet kész: {out}")
+    (out / "ui").mkdir(exist_ok=True)
+    (out / "ui" / "lang.js").write_text(f'window.PR_LANG = "{LANG}";\n', encoding="utf-8")
+    (out / bat).write_text('@echo off\r\nstart "" "%~dp0PontfelhoNezo.exe"\r\n', encoding="ascii")
+    (out / POTREE_MARKER).write_text(tr("Pontfelhő Ritkító – Potree nézet\n"), encoding="utf-8")
+    p(1.0, tr('Potree nézet kész: {0}').format(out))
     return out
 
 

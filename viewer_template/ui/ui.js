@@ -5,6 +5,8 @@ const PontfelhoUI = (() => {
 	const I = {   // ikonok (24×24, vonalas)
 		point: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
 		distance: '<path d="M4 18L20 6"/><path d="M2.5 15.5l3 3M18.5 4.5l3 3"/>',
+		polyline: '<path d="M3 18l5-9 6 5 7-9"/><circle cx="3" cy="18" r="1.4" fill="currentColor"/><circle cx="8" cy="9" r="1.4" fill="currentColor"/><circle cx="14" cy="14" r="1.4" fill="currentColor"/><circle cx="21" cy="5" r="1.4" fill="currentColor"/>',
+		copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
 		height: '<path d="M12 3v15"/><path d="M8.5 6.5L12 3l3.5 3.5"/><path d="M5 21h14"/>',
 		angle: '<path d="M5 19L19 5"/><path d="M5 19h15"/><path d="M11 19a6 6 0 0 0-1.8-4.2"/>',
 		area: '<path d="M5 8l6-4 8 5-2 10H7z" fill="currentColor" fill-opacity=".15"/>',
@@ -24,7 +26,7 @@ const PontfelhoUI = (() => {
 		target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
 	};
 	const svg = k => `<svg viewBox="0 0 24 24">${I[k]}</svg>`;
-	const fmt = (v, d = 3) => v.toLocaleString("hu-HU", { minimumFractionDigits: d, maximumFractionDigits: d });
+	const fmt = (v, d = 3) => v.toLocaleString(PR_LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
 	let viewer, pc, bar, toast, toastT, measBody, counters = {};
 
 	function show(msg, ms = 2600) {
@@ -64,31 +66,132 @@ const PontfelhoUI = (() => {
 
 	// ---------------------------------------------------------------- mérések
 	const KIND = {
-		point: { n: "Pont", o: { showDistances: false, showAngles: false, showCoordinates: true, showArea: false, closed: true, maxMarkers: 1 } },
-		distance: { n: "Távolság", o: { showDistances: true, showArea: false, closed: false } },
-		height: { n: "Magasság", o: { showDistances: false, showHeight: true, showArea: false, closed: false, maxMarkers: 2 } },
-		angle: { n: "Szög", o: { showDistances: false, showAngles: true, showArea: false, closed: true, maxMarkers: 3 } },
-		area: { n: "Terület", o: { showDistances: true, showArea: true, closed: true } },
+		point: { n: T("Pont"), o: { showDistances: false, showAngles: false, showCoordinates: true, showArea: false, closed: true, maxMarkers: 1 } },
+		distance: { n: T("Távolság"), need: 2, o: { showDistances: true, showArea: false, closed: false, maxMarkers: 2 } },
+		polyline: { n: T("Vonallánc"), need: Infinity, o: { showDistances: true, showArea: false, closed: false } },
+		height: { n: T("Magasság"), o: { showDistances: false, showHeight: true, showArea: false, closed: false, maxMarkers: 2 } },
+		angle: { n: T("Szög"), need: 3, o: { showDistances: false, showAngles: true, showArea: false, closed: false, maxMarkers: 3 } },
+		area: { n: T("Terület"), o: { showDistances: true, showArea: true, closed: true } },
 	};
+	// lépésenkénti útmutató a felvétel közben (távolság, vonallánc, szög)
+	const STEPS = {
+		distance: [T("Kattints a <b>kezdőpontra</b>."), T("Kattints a <b>végpontra</b>.")],
+		angle: [T("Kattints az <b>egyik szár végére</b>."), T("Kattints a <b>csúcspontra</b> – itt mérjük a szöget."),
+			T("Kattints a <b>másik szár végére</b>.")],
+	};
+	let active = null, hintEl;   // a folyamatban lévő mérés: { m, kind, placed, need }
+
+	function hintHtml(a) {
+		const k = a.kind;
+		if (k === "polyline") {
+			if (a.placed === 0) return `${T("Vonallánc · Kattints a <b>kezdőpontra</b>.")} <span><kbd>Esc</kbd> ${T("mégse")}</span>`;
+			return `${T("Vonallánc · {0}. pont kész – kattints a következőre.", a.placed)} <span><kbd>Enter</kbd> ${T("vagy jobb klikk: kész")}`
+				+ ` · <kbd>Backspace</kbd> ${T("utolsó pont vissza")} · <kbd>Esc</kbd> ${T("mégse")}</span>`;
+		}
+		const steps = STEPS[k];
+		return `${KIND[k].n} · <i>${a.placed + 1}/${steps.length}</i> ${steps[Math.min(a.placed, steps.length - 1)]}`
+			+ ` <span><kbd>Esc</kbd> ${T("mégse")}</span>`;
+	}
+	function updHint() {
+		if (!active) { hintEl.classList.remove("show"); return; }
+		hintEl.innerHTML = hintHtml(active);
+		hintEl.classList.add("show");
+	}
+	function endActive() { active = null; updHint(); refreshList(); }
+	function dropDrag() { if (viewer.inputHandler) viewer.inputHandler.drag = null; }
+	function cancelActive() {          // félkész mérés eldobása
+		if (!active) return;
+		const { m, kind } = active;
+		viewer.dispatchEvent({ type: "cancel_insertions" });
+		dropDrag();
+		viewer.scene.removeMeasurement(m);
+		counters[kind] = Math.max(0, (counters[kind] || 1) - 1);
+		endActive();
+	}
+	function finishPolyline() {        // vonallánc lezárása (a kurzort követő pont nélkül)
+		if (!active) return;
+		viewer.dispatchEvent({ type: "cancel_insertions" });
+		dropDrag();
+		if (active.m.points.length < 2) return cancelActive();
+		endActive();
+	}
+	function stopActive() {            // új eszköz indításakor: a kész vonallánc marad, a félkész mérés törlődik
+		if (!active) return;
+		if (active.kind === "polyline" && active.placed >= 2) finishPolyline();
+		else cancelActive();
+	}
+	function onCanvasUp(e) {
+		const a = active;
+		if (!a) return;
+		setTimeout(() => {               // a megjelenítő motor saját kezelője után
+			if (active !== a) return;
+			if (e.button === 0) {
+				a.placed++;
+				if (a.placed >= a.need) return endActive();
+			} else if (e.button === 2) {
+				if (a.kind === "polyline" && a.placed >= 2) return endActive();
+				return cancelActive();
+			}
+			updHint();
+		}, 0);
+	}
+	function onKey(e) {
+		if (!active) return;
+		const t = e.target;
+		if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
+		if (e.key === "Escape") { e.preventDefault(); cancelActive(); }
+		else if (e.key === "Enter" && active.kind === "polyline") { e.preventDefault(); finishPolyline(); }
+		else if (e.key === "Backspace" && active.kind === "polyline" && active.placed > 0) {
+			e.preventDefault();
+			active.m.removeMarker(active.m.points.length - 2);   // az utolsó lerakott pont (a kurzoros marad)
+			active.placed--;
+			updHint();
+		}
+	}
 
 	function measure(kind) {
+		stopActive();
 		const k = KIND[kind];
 		counters[kind] = (counters[kind] || 0) + 1;
 		const m = viewer.measuringTool.startInsertion({ ...k.o, name: `${k.n} ${counters[kind]}` });
 		m.uiKind = kind;
-		show(kind === "point" ? "Kattints a pontra." : "Pontok felvétele: bal klikk · befejezés: jobb klikk");
+		if (k.need) { active = { m, kind, placed: 0, need: k.need }; updHint(); }
+		else show(kind === "point" ? T("Kattints a pontra.") : T("Pontok felvétele: bal klikk · befejezés: jobb klikk"));
+	}
+
+	// 3D feliratok: magyar számformátum, mm pontosság; szögnél csak a csúcs szöge
+	function label(L, text) {
+		if (!L._prSet) { L._prSet = L.setText.bind(L); L.setText = () => {}; }   // a motor saját szövegét nem használjuk
+		if (L._prText !== text) { L._prText = text; L._prSet(text); }
+	}
+	function relabel() {
+		for (const m of viewer.scene.measurements) {
+			const k = m.uiKind, P = m.points;
+			if (k === "distance" || k === "polyline") {
+				m.edgeLabels.forEach((L, i) => {
+					if (i < P.length - 1) label(L, fmt(P[i].position.distanceTo(P[i + 1].position)) + " m");
+				});
+			} else if (k === "angle") {
+				m.angleLabels.forEach((L, i) => {
+					if (i !== 1) { L.visible = false; return; }
+					if (P.length >= 3) label(L, fmt(m.getAngle(1) * 180 / Math.PI, 2) + "°");
+				});
+			}
+		}
 	}
 	function volume() {
+		stopActive();
 		counters.volume = (counters.volume || 0) + 1;
 		const v = viewer.volumeTool.startInsertion();
-		v.name = `Térfogat ${counters.volume}`;
-		show("Kattints a doboz helyére, majd méretezd a fogantyúkkal.");
+		v.name = `${T("Térfogat")} ${counters.volume}`;
+		show(T("Kattints a doboz helyére, majd méretezd a fogantyúkkal."));
 	}
 	function profile() {
+		stopActive();
 		counters.profile = (counters.profile || 0) + 1;
 		const p = viewer.profileTool.startInsertion();
-		p.name = `Metszet ${counters.profile}`;
-		show("Metszetvonal: bal klikk · befejezés: jobb klikk");
+		p.name = `${T("Metszet")} ${counters.profile}`;
+		show(T("Metszetvonal: bal klikk · befejezés: jobb klikk"));
 		const done = () => {
 			viewer.renderer.domElement.removeEventListener("mouseup", onUp);
 			if (p.points.length >= 2 && viewer.profileWindow) {
@@ -100,6 +203,7 @@ const PontfelhoUI = (() => {
 		viewer.renderer.domElement.addEventListener("mouseup", onUp);
 	}
 	function removeAll() {
+		stopActive();
 		const s = viewer.scene;
 		while (s.measurements.length) s.removeMeasurement(s.measurements[0]);
 		while (s.profiles.length) s.removeProfile(s.profiles[0]);
@@ -113,7 +217,7 @@ const PontfelhoUI = (() => {
 			const P = m.points || [];   // a metszet pontjai közvetlenül koordináták
 			let len = 0;
 			for (let i = 1; i < P.length; i++) len += P[i].distanceTo(P[i - 1]);
-			return [`<b>${fmt(len)} m</b> · szélesség ${fmt(m.width, 2)} m`, "profile"];
+			return [`<b>${fmt(len)} m</b> · ${T("szélesség")} ${fmt(m.width, 2)} m`, "profile"];
 		}
 		if (m instanceof Potree.Volume || m instanceof Potree.BoxVolume) {
 			const s = m.scale;
@@ -133,14 +237,48 @@ const PontfelhoUI = (() => {
 		}
 		if (kind === "angle") {
 			if (P.length < 3) return ["–", kind];
-			const a = [0, 1, 2].map(i => m.getAngle(i) * 180 / Math.PI);
+			if (m.closed === false || m.uiKind === "angle") {   // csúcs: a 2. pont
+				const a = m.getAngle(1) * 180 / Math.PI;
+				return [`<b>${fmt(a, 2)}°</b><br>${T("kiegészítő szög")} ${fmt(180 - a, 2)}°`
+					+ `<br>${T("szárak:")} ${fmt(P[1].distanceTo(P[0]))} m · ${fmt(P[1].distanceTo(P[2]))} m`, kind];
+			}
+			const a = [0, 1, 2].map(i => m.getAngle(i) * 180 / Math.PI);   // korábbi (háromszög) szögmérés
 			return [`<b>${fmt(a[1], 2)}°</b> (${fmt(a[0], 1)}° · ${fmt(a[2], 1)}°)`, kind];
 		}
 		if (kind === "area") return [P.length < 3 ? "–" : `<b>${fmt(m.getArea())} m²</b>`, kind];
-		return [P.length < 2 ? "–" : `<b>${fmt(m.getTotalDistance())} m</b>`, kind];
+		if (P.length < 2) return ["–", kind];
+		if (P.length === 2 && kind !== "polyline") {           // két pont: a vetületek és a dőlés is
+			const d = P[1].clone().sub(P[0]), h = Math.hypot(d.x, d.y);
+			const slope = Math.atan2(Math.abs(d.z), h) * 180 / Math.PI;
+			return [`<b>${fmt(d.length())} m</b><br>${T("vízszintes")} ${fmt(h)} m · ${T("magasság")} ${d.z > 0 ? "+" : d.z < 0 ? "−" : ""}${fmt(Math.abs(d.z))} m`
+				+ `<br>${T("dőlés")} ${fmt(slope, 2)}°${h > 1e-9 ? ` (${fmt(Math.abs(d.z) / h * 100, 1)}%)` : ""}`, kind];
+		}
+		const seg = [];
+		for (let i = 1; i < P.length; i++) seg.push(fmt(P[i].distanceTo(P[i - 1])));
+		return [`<b>${fmt(m.getTotalDistance())} m</b><br>${T("{0} szakasz:", seg.length)} ${seg.slice(0, 8).join(" · ")}`
+			+ (seg.length > 8 ? " …" : "") + " m", kind];
+	}
+
+	function copyValue(m) {
+		let v = "–";
+		try { v = valueOf(m)[0]; } catch (e) { /* félkész elem */ }
+		const tmp = document.createElement("div");
+		tmp.innerHTML = v.replace(/<br>/g, "; ");
+		const text = `${m.name}: ${tmp.textContent}`;
+		const ok = () => show(T("Másolva: ") + text, 2200);
+		if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(ok, () => fallback());
+		else fallback();
+		function fallback() {
+			const ta = Object.assign(document.createElement("textarea"), { value: text });
+			ta.style.cssText = "position:fixed;opacity:0";
+			document.body.appendChild(ta); ta.select();
+			try { document.execCommand("copy"); ok(); } catch (e) { show(T("A másolás nem sikerült.")); }
+			ta.remove();
+		}
 	}
 
 	function remove(m) {
+		if (active && active.m === m) { cancelActive(); return; }
 		const s = viewer.scene;
 		if (m instanceof Potree.Profile) { s.removeProfile(m); if (viewer.profileWindow) viewer.profileWindow.hide(); }
 		else if (s.volumes.includes(m)) s.removeVolume(m);
@@ -158,13 +296,15 @@ const PontfelhoUI = (() => {
 			try { [v, kind] = valueOf(m); } catch (e) { /* félkész elem */ }
 			return `<div class="ui-m"><svg viewBox="0 0 24 24">${I[kind] || I.point}</svg>
 				<div><div class="n">${(m.name || KIND[kind]?.n || "").replace(/</g, "&lt;")}</div><div class="v">${v}</div></div>
-				<div>${m instanceof Potree.Profile ? `<button class="go" data-i="${i}" title="Metszet megnyitása">${svg("profile")}</button>` : ""}
-				<button data-d="${i}" title="Törlés">${svg("trash")}</button></div></div>`;
+				<div>${m instanceof Potree.Profile ? `<button class="go" data-i="${i}" title="${T("Metszet megnyitása")}">${svg("profile")}</button>` : ""}
+				<button class="cp" data-c="${i}" title="${T("Érték másolása")}">${svg("copy")}</button>
+				<button data-d="${i}" title="${T("Törlés")}">${svg("trash")}</button></div></div>`;
 		}).join("");
 		if (rows === lastHtml) return;
 		lastHtml = rows;
 		measBody.innerHTML = rows;
 		measBody.querySelectorAll("button[data-d]").forEach(b => b.onclick = () => remove(items[+b.dataset.d]));
+		measBody.querySelectorAll("button[data-c]").forEach(b => b.onclick = () => copyValue(items[+b.dataset.c]));
 		measBody.querySelectorAll("button.go").forEach(b => b.onclick = () => {
 			viewer.profileWindow.show();
 			viewer.profileWindowController.setProfile(items[+b.dataset.i]);
@@ -172,18 +312,18 @@ const PontfelhoUI = (() => {
 	}
 
 	// ---------------------------------------------------------------- vágás
-	const CLIP = [["HIGHLIGHT", "Kiemelés"], ["SHOW_INSIDE", "Csak a belső rész"], ["SHOW_OUTSIDE", "Csak a külső rész"], ["NONE", "Kikapcsolva"]];
+	const CLIP = [["HIGHLIGHT", T("Kiemelés")], ["SHOW_INSIDE", T("Csak a belső rész")], ["SHOW_OUTSIDE", T("Csak a külső rész")], ["NONE", T("Kikapcsolva")]];
 	function clipBox() {
 		viewer.volumeTool.startInsertion({ clip: true });
 		if (viewer.clipTask === Potree.ClipTask.NONE || viewer.clipTask === Potree.ClipTask.HIGHLIGHT)
 			viewer.setClipTask(Potree.ClipTask.SHOW_INSIDE);
-		show("Kattints a vágótest helyére, majd méretezd a fogantyúkkal.");
+		show(T("Kattints a vágótest helyére, majd méretezd a fogantyúkkal."));
 	}
 	function clipPoly() {
 		viewer.clippingTool.startInsertion({ type: "polygon" });
 		if (viewer.clipTask === Potree.ClipTask.NONE || viewer.clipTask === Potree.ClipTask.HIGHLIGHT)
 			viewer.setClipTask(Potree.ClipTask.SHOW_INSIDE);
-		show("Sokszög a képernyőn: bal klikk · befejezés: jobb klikk");
+		show(T("Sokszög a képernyőn: bal klikk · befejezés: jobb klikk"));
 	}
 
 	// ---------------------------------------------------------------- navigáció és nézetek
@@ -193,7 +333,7 @@ const PontfelhoUI = (() => {
 		else if (kind === "earth") viewer.setControls(viewer.earthControls);
 		else { viewer.setControls(viewer.fpControls); viewer.fpControls.lockElevation = false; }
 		syncNav();
-		if (kind === "fly") show("Repülés: W A S D / nyilak, egér húzásával fordulás");
+		if (kind === "fly") show(T("Repülés: W A S D / nyilak, egér húzásával fordulás"));
 	}
 	function syncNav() {
 		const c = viewer.getControls();
@@ -202,7 +342,7 @@ const PontfelhoUI = (() => {
 		navBtns.fly.classList.toggle("on", c === viewer.fpControls);
 		const ortho = viewer.scene.cameraMode === Potree.CameraMode.ORTHOGRAPHIC;
 		projBtn.innerHTML = svg(ortho ? "ortho" : "persp");
-		projBtn.dataset.tip = ortho ? "Ortografikus vetítés" : "Perspektivikus vetítés";
+		projBtn.dataset.tip = ortho ? T("Ortografikus vetítés") : T("Perspektivikus vetítés");
 		projBtn.classList.toggle("on", ortho);
 	}
 
@@ -215,19 +355,19 @@ const PontfelhoUI = (() => {
 	function speedWidget() {
 		rawSetSpeed = viewer.setMoveSpeed.bind(viewer);
 		viewer.setMoveSpeed = v => { if (!userSpeed) rawSetSpeed(v); };
-		const minus = btn("<span style='font-size:16px'>−</span>", "Lassabb (−)", () => setSpeed(viewer.getMoveSpeed() / 1.5));
-		const val = btn("", "Repülési sebesség", b => menu(b, SPEEDS.map(v => ({ label: spdText(v),
+		const minus = btn("<span style='font-size:16px'>−</span>", T("Lassabb (−)"), () => setSpeed(viewer.getMoveSpeed() / 1.5));
+		const val = btn("", T("Repülési sebesség"), b => menu(b, SPEEDS.map(v => ({ label: spdText(v),
 			on: Math.abs(viewer.getMoveSpeed() - v) < 1e-6, run: () => setSpeed(v) }))), "drop");
 		val.style.minWidth = "78px";
-		const plus = btn("<span style='font-size:16px'>+</span>", "Gyorsabb (+)", () => setSpeed(viewer.getMoveSpeed() * 1.5));
+		const plus = btn("<span style='font-size:16px'>+</span>", T("Gyorsabb (+)"), () => setSpeed(viewer.getMoveSpeed() * 1.5));
 		const upd = () => { val.innerHTML = spdText(viewer.getMoveSpeed()); };
 		viewer.addEventListener("move_speed_changed", upd);
 		upd();
 		window.addEventListener("keydown", e => {
 			const t = e.target;
 			if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
-			if (e.key === "+" || e.code === "NumpadAdd") { setSpeed(viewer.getMoveSpeed() * 1.5); show("Sebesség: " + spdText(viewer.getMoveSpeed()), 1200); }
-			else if (e.key === "-" || e.code === "NumpadSubtract") { setSpeed(viewer.getMoveSpeed() / 1.5); show("Sebesség: " + spdText(viewer.getMoveSpeed()), 1200); }
+			if (e.key === "+" || e.code === "NumpadAdd") { setSpeed(viewer.getMoveSpeed() * 1.5); show(T("Sebesség: ") + spdText(viewer.getMoveSpeed()), 1200); }
+			else if (e.key === "-" || e.code === "NumpadSubtract") { setSpeed(viewer.getMoveSpeed() / 1.5); show(T("Sebesség: ") + spdText(viewer.getMoveSpeed()), 1200); }
 		});
 		return [minus, plus];
 	}
@@ -238,9 +378,9 @@ const PontfelhoUI = (() => {
 		const reset = document.getElementById("pr_reset");
 		const m = pc.material;
 		const attrs = new Set(((md && md.attributes) || []).map(a => a.name));
-		const colorOpts = [["rgba", "Valós szín", attrs.has("rgb") || attrs.has("rgba")],
-			["intensity", "Intenzitás", attrs.has("intensity")], ["elevation", "Magasság", true],
-			["color", "Egyszínű", true]].filter(o => o[2]);
+		const colorOpts = [["rgba", T("Valós szín"), attrs.has("rgb") || attrs.has("rgba")],
+			["intensity", T("Intenzitás"), attrs.has("intensity")], ["elevation", T("Magasság|szín"), true],
+			["color", T("Egyszínű"), true]].filter(o => o[2]);
 		const wrap = document.createElement("div");
 		wrap.innerHTML = `
 			<div class="pr-div"></div><div class="pr-sec">Kép</div>
@@ -299,44 +439,46 @@ const PontfelhoUI = (() => {
 		viewer = v; pc = cloud;
 		bar = Object.assign(document.createElement("div"), { id: "ui_bar" });
 		toast = Object.assign(document.createElement("div"), { id: "ui_toast" });
+		hintEl = Object.assign(document.createElement("div"), { id: "ui_hint" });
 		const meas = Object.assign(document.createElement("div"), { id: "ui_meas", className: "pr-card" });
 		meas.innerHTML = `<div class="pr-head" id="ui_meas_t"><span>Mérések</span><i class="chev"></i></div><div class="body"></div>`;
-		document.body.append(bar, toast, meas);
+		document.body.append(bar, toast, hintEl, meas);
 		measBody = meas.querySelector(".body");
 		document.getElementById("ui_meas_t").onclick = () => meas.classList.toggle("closed");
 		[bar, meas].forEach(el => ["keydown", "keyup", "keypress"].forEach(t => el.addEventListener(t, e => e.stopPropagation())));
 
-		bar.appendChild(Object.assign(document.createElement("span"), { className: "grp", textContent: "Mérés" }));
-		btn("point", "Pont koordinátája", () => measure("point"));
-		btn("distance", "Távolság", () => measure("distance"));
-		btn("height", "Magasságkülönbség", () => measure("height"));
-		btn("angle", "Szög", () => measure("angle"));
-		btn("area", "Terület", () => measure("area"));
-		btn("volume", "Térfogat (doboz)", volume);
-		btn("profile", "Magassági metszet", profile);
-		btn("trash", "Összes mérés törlése", () => {
+		bar.appendChild(Object.assign(document.createElement("span"), { className: "grp", textContent: T("Mérés") }));
+		btn("point", T("Pont koordinátája"), () => measure("point"));
+		btn("distance", T("Távolság – két pont között"), () => measure("distance"));
+		btn("polyline", T("Vonallánc – több szakasz hossza"), () => measure("polyline"));
+		btn("height", T("Magasságkülönbség"), () => measure("height"));
+		btn("angle", T("Szög – 3 kattintás, a középső a csúcs"), () => measure("angle"));
+		btn("area", T("Terület"), () => measure("area"));
+		btn("volume", T("Térfogat (doboz)"), volume);
+		btn("profile", T("Magassági metszet"), profile);
+		btn("trash", T("Összes mérés törlése"), () => {
 			const s = viewer.scene;
 			if (s.measurements.length + s.profiles.length + s.volumes.filter(x => !x.clip).length === 0) return;
-			if (confirm("Törlöd az összes mérést?")) removeAll();
+			if (confirm(T("Törlöd az összes mérést?"))) removeAll();
 		});
 		sep();
-		bar.appendChild(Object.assign(document.createElement("span"), { className: "grp", textContent: "Vágás" }));
-		btn("clipbox", "Vágótest", clipBox);
-		btn("clippoly", "Vágósokszög", clipPoly);
-		btn("cliptask", "Vágás módja", b => menu(b, CLIP.map(([k, l]) => ({ label: l, on: viewer.clipTask === Potree.ClipTask[k],
+		bar.appendChild(Object.assign(document.createElement("span"), { className: "grp", textContent: T("Vágás") }));
+		btn("clipbox", T("Vágótest"), clipBox);
+		btn("clippoly", T("Vágósokszög"), clipPoly);
+		btn("cliptask", T("Vágás módja"), b => menu(b, CLIP.map(([k, l]) => ({ label: l, on: viewer.clipTask === Potree.ClipTask[k],
 			run: () => viewer.setClipTask(Potree.ClipTask[k]) }))), "drop");
-		btn("trash", "Vágások törlése", () => viewer.scene.removeAllClipVolumes());
+		btn("trash", T("Vágások törlése"), () => viewer.scene.removeAllClipVolumes());
 		sep();
-		bar.appendChild(Object.assign(document.createElement("span"), { className: "grp", textContent: "Nézet" }));
-		navBtns.orbit = btn("orbit", "Körbeforgatás", () => setNav("orbit"));
-		navBtns.fly = btn("fly", "Repülés", () => setNav("fly"));
-		navBtns.earth = btn("earth", "Mozgatás", () => setNav("earth"));
+		bar.appendChild(Object.assign(document.createElement("span"), { className: "grp", textContent: T("Nézet") }));
+		navBtns.orbit = btn("orbit", T("Körbeforgatás"), () => setNav("orbit"));
+		navBtns.fly = btn("fly", T("Repülés"), () => setNav("fly"));
+		navBtns.earth = btn("earth", T("Mozgatás"), () => setNav("earth"));
 		speedWidget();
-		btn("fit", "Teljes kiterjedés", () => viewer.fitToScreen());
-		btn("views", "Irányok", b => menu(b, [
-			{ label: "Felülnézet", run: () => viewer.setTopView() }, { label: "Alulnézet", run: () => viewer.setBottomView() },
-			{ label: "Elölnézet", run: () => viewer.setFrontView() }, { label: "Hátulnézet", run: () => viewer.setBackView() },
-			{ label: "Bal oldal", run: () => viewer.setLeftView() }, { label: "Jobb oldal", run: () => viewer.setRightView() },
+		btn("fit", T("Teljes kiterjedés"), () => viewer.fitToScreen());
+		btn("views", T("Irányok"), b => menu(b, [
+			{ label: T("Felülnézet"), run: () => viewer.setTopView() }, { label: T("Alulnézet"), run: () => viewer.setBottomView() },
+			{ label: T("Elölnézet"), run: () => viewer.setFrontView() }, { label: T("Hátulnézet"), run: () => viewer.setBackView() },
+			{ label: T("Bal oldal"), run: () => viewer.setLeftView() }, { label: T("Jobb oldal"), run: () => viewer.setRightView() },
 		]), "drop");
 		projBtn = btn("persp", "", () => {
 			const o = viewer.scene.cameraMode === Potree.CameraMode.ORTHOGRAPHIC;
@@ -344,6 +486,9 @@ const PontfelhoUI = (() => {
 			syncNav();
 		});
 		document.addEventListener("click", closeMenus);
+		viewer.renderer.domElement.addEventListener("mouseup", onCanvasUp, true);
+		window.addEventListener("keydown", onKey, true);
+		viewer.addEventListener("update", relabel);
 		syncNav();
 		extendPanel(md);
 		const place = () => document.documentElement.style.setProperty("--ui-bar-h", (bar.offsetTop + bar.offsetHeight + 10) + "px");

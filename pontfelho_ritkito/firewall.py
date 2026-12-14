@@ -23,10 +23,11 @@ from PySide6.QtWidgets import (
 )
 
 from . import server as netsrv
+from .i18n import tr
 
-MODES = [("program_port", "Program és port"), ("port", "Csak port"),
-         ("program", "Csak program")]
-PROFILES = [("domain", "Tartományi"), ("private", "Magán"), ("public", "Nyilvános")]
+MODES = [("program_port", tr("Program és port")), ("port", tr("Csak port")),
+         ("program", tr("Csak program"))]
+PROFILES = [("domain", tr("Tartományi")), ("private", tr("Magán")), ("public", tr("Nyilvános"))]
 NETSH = r"%SystemRoot%\System32\netsh.exe"
 
 
@@ -48,11 +49,11 @@ def build_commands(name: str, mode: str, program: str, port: int, profiles: list
     add.append(f"localip={localip.strip() or 'any'}")
     add += ["enable=yes", 'description="Pontfelho Ritkito halozati szerver (bejovo HTTP/HTTPS)"']
     return "\r\n".join([
-        "rem Azonos nevű korábbi szabály törlése",
+        tr("rem Azonos nevű korábbi szabály törlése"),
         f"{NETSH} advfirewall firewall delete rule name={q(name)} dir=in",
-        "rem Bejövő szabály létrehozása",
+        tr("rem Bejövő szabály létrehozása"),
         " ".join(add),
-        "rem Ellenőrzés",
+        tr("rem Ellenőrzés"),
         f"{NETSH} advfirewall firewall show rule name={q(name)} verbose",
     ])
 
@@ -74,13 +75,13 @@ def run_elevated(script: str) -> tuple[bool, str]:
               lpFile=os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe"),
               lpParameters=f'/d /c ""{cmd}" > "{out}" 2>&1"', nShow=0)
     if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(sei)) or not sei.hProcess:
-        return False, "Nem futott le: a rendszergazdai jóváhagyás elmaradt."
+        return False, tr("Nem futott le: a rendszergazdai jóváhagyás elmaradt.")
     ctypes.windll.kernel32.WaitForSingleObject(sei.hProcess, 120_000)
     ctypes.windll.kernel32.CloseHandle(sei.hProcess)
     try:
         text = out.read_bytes().decode("utf-8", errors="replace")
     except OSError:
-        text = "(nincs kimenet)"
+        text = tr("(nincs kimenet)")
     return True, text
 
 
@@ -89,9 +90,9 @@ def query_rule(name: str) -> str:
     try:
         r = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={name}", "verbose"],
                            capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW, timeout=30)
-        return (r.stdout + r.stderr).decode("oem", errors="replace").strip() or "(nincs kimenet)"
+        return (r.stdout + r.stderr).decode("oem", errors="replace").strip() or tr("(nincs kimenet)")
     except Exception as ex:  # noqa: BLE001
-        return f"A lekérdezés nem sikerült: {ex}"
+        return tr('A lekérdezés nem sikerült: {0}').format(ex)
 
 
 class _Done(QObject):
@@ -101,13 +102,13 @@ class _Done(QObject):
 class FirewallDialog(QDialog):
     def __init__(self, parent, port: int):
         super().__init__(parent)
-        self.setWindowTitle("Tűzfal és hálózat")
+        self.setWindowTitle(tr("Tűzfal és hálózat"))
         self.resize(820, 680)
         self.cfg = netsrv.load_config()
         self._manual = False
         lay = QVBoxLayout(self)
 
-        info = QLabel("<b>Cél:</b> Windows Defender tűzfal · helyi tároló · bejövő szabály (TCP, engedélyezés)")
+        info = QLabel(tr("<b>Cél:</b> Windows Defender tűzfal · helyi tároló · bejövő szabály (TCP, engedélyezés)"))
         info.setTextFormat(Qt.RichText)
         lay.addWidget(info)
 
@@ -126,20 +127,20 @@ class FirewallDialog(QDialog):
         self.bind.setEditable(True)
         self.bind.addItems(["0.0.0.0"] + addrs + ["127.0.0.1"])
         self.bind.setCurrentText(self.cfg.get("bind") or "0.0.0.0")
-        add("Figyelő cím", self.bind)
+        add(tr("Figyelő cím"), self.bind)
         self.name = QLineEdit(self.cfg.get("fw_name") or "Pontfelho Ritkito szerver")
-        add("Szabály neve", self.name)
+        add(tr("Szabály neve"), self.name)
         self.mode = QComboBox()
         for k, t in MODES:
             self.mode.addItem(t, k)
         self.mode.setCurrentIndex(max(0, self.mode.findData(self.cfg.get("fw_mode", "program_port"))))
-        add("Szűrés", self.mode)
+        add(tr("Szűrés"), self.mode)
         self.program = QLineEdit(program_path())
-        add("Program", self.program)
+        add(tr("Program"), self.program)
         self.port = QSpinBox()
         self.port.setRange(1, 65535)
         self.port.setValue(port)
-        add("Helyi port", self.port)
+        add(tr("Helyi port"), self.port)
         pw = QHBoxLayout()
         pw.setSpacing(18)
         self.prof = {}
@@ -149,24 +150,24 @@ class FirewallDialog(QDialog):
             self.prof[k] = c
             pw.addWidget(c)
         pw.addStretch(1)
-        g.addWidget(QLabel("Profil"), row, 0)
+        g.addWidget(QLabel(tr("Profil")), row, 0)
         g.addLayout(pw, row, 1)
         row += 1
         self.remote = QLineEdit(self.cfg.get("fw_remoteip") or "LocalSubnet")
-        add("Távoli címek", self.remote)
+        add(tr("Távoli címek"), self.remote)
         self.local = QComboBox()
         self.local.setEditable(True)
         self.local.addItems(["any"] + addrs)
         self.local.setCurrentText(self.cfg.get("fw_localip") or "any")
-        add("Helyi cím", self.local)
+        add(tr("Helyi cím"), self.local)
         g.setColumnStretch(1, 1)
         self.remote.setPlaceholderText("LocalSubnet · 10.20.0.0/16 · 192.168.5.10-192.168.5.60 · any")
         lay.addLayout(g)
 
         hl = QHBoxLayout()
-        hl.addWidget(QLabel("<b>Parancsok</b>"))
+        hl.addWidget(QLabel(tr("<b>Parancsok</b>")))
         hl.addStretch(1)
-        b_regen = QPushButton("Újragenerálás")
+        b_regen = QPushButton(tr("Újragenerálás"))
         b_regen.clicked.connect(lambda: self._regen(force=True))
         hl.addWidget(b_regen)
         lay.addLayout(hl)
@@ -180,24 +181,24 @@ class FirewallDialog(QDialog):
         self.lbl_manual.setObjectName("muted")
         lay.addWidget(self.lbl_manual)
 
-        lay.addWidget(QLabel("<b>Eredmény</b>"))
+        lay.addWidget(QLabel(tr("<b>Eredmény</b>")))
         self.out = QPlainTextEdit()
         self.out.setReadOnly(True)
         self.out.setFont(mono)
         lay.addWidget(self.out, 1)
 
         br = QHBoxLayout()
-        b_q = QPushButton("Lekérdezés")
+        b_q = QPushButton(tr("Lekérdezés"))
         b_q.clicked.connect(self._query)
-        b_c = QPushButton("Másolás")
+        b_c = QPushButton(tr("Másolás"))
         b_c.clicked.connect(lambda: (QGuiApplication.clipboard().setText(self.cmds.toPlainText()),
-                                     self.out.setPlainText("Vágólapra másolva.")))
-        b_del = QPushButton("Szabály törlése")
+                                     self.out.setPlainText(tr("Vágólapra másolva."))))
+        b_del = QPushButton(tr("Szabály törlése"))
         b_del.clicked.connect(self._delete)
-        self.b_run = QPushButton("Végrehajtás (rendszergazda)")
+        self.b_run = QPushButton(tr("Végrehajtás (rendszergazda)"))
         self.b_run.setObjectName("primary")
         self.b_run.clicked.connect(self._run)
-        b_close = QPushButton("Bezárás")
+        b_close = QPushButton(tr("Bezárás"))
         b_close.clicked.connect(self.accept)
         for b in (b_q, b_c, b_del):
             br.addWidget(b)
@@ -227,7 +228,7 @@ class FirewallDialog(QDialog):
 
     def _regen(self, force=False):
         if self._manual and not force:
-            self.lbl_manual.setText("Kézzel módosítva")
+            self.lbl_manual.setText(tr("Kézzel módosítva"))
             return
         self._setting = True
         self.cmds.setPlainText(build_commands(**self._params()))
@@ -238,7 +239,7 @@ class FirewallDialog(QDialog):
     def _edited(self):
         if not getattr(self, "_setting", False):
             self._manual = True
-            self.lbl_manual.setText("Kézzel módosítva")
+            self.lbl_manual.setText(tr("Kézzel módosítva"))
 
     def _save(self):
         p = self._params()
@@ -261,26 +262,26 @@ class FirewallDialog(QDialog):
     def _run(self):
         p = self._params()
         if not self._manual and not p["profiles"]:
-            QMessageBox.warning(self, "Tűzfal", "Jelölj be legalább egy hálózati profilt.")
+            QMessageBox.warning(self, tr("Tűzfal"), tr("Jelölj be legalább egy hálózati profilt."))
             return
         if not self._manual and "public" in p["profiles"] and p["remoteip"].strip().lower() == "any":
-            if QMessageBox.question(self, "Tűzfal", "Nyilvános profil, korlátozás nélküli távoli címek. "
-                                    "Folytatod?") != QMessageBox.Yes:
+            if QMessageBox.question(self, tr("Tűzfal"), tr("Nyilvános profil, korlátozás nélküli távoli címek. "
+                                    "Folytatod?")) != QMessageBox.Yes:
                 return
         self._save()
-        self._start(self.cmds.toPlainText(), "Végrehajtás")
+        self._start(self.cmds.toPlainText(), tr("Végrehajtás"))
 
     def _delete(self):
         name = self.name.text().strip()
-        if QMessageBox.question(self, "Tűzfal", f"Törlöd a(z) „{name}” nevű bejövő szabály(oka)t?") != QMessageBox.Yes:
+        if QMessageBox.question(self, tr("Tűzfal"), tr('Törlöd a(z) „{0}” nevű bejövő szabály(oka)t?').format(name)) != QMessageBox.Yes:
             return
-        self._start(f'{NETSH} advfirewall firewall delete rule name="{name}" dir=in', "Törlés")
+        self._start(f'{NETSH} advfirewall firewall delete rule name="{name}" dir=in', tr("Törlés"))
 
     def _finished(self, ok: bool, text: str):
         self.b_run.setEnabled(True)
-        self.out.setPlainText(("" if ok else "HIBA: ") + text)
+        self.out.setPlainText(("" if ok else tr("HIBA: ")) + text)
         if ok:
-            self.out.appendPlainText("\n--- Állapot ---\n" + query_rule(self.name.text().strip()))
+            self.out.appendPlainText(tr("\n--- Állapot ---\n") + query_rule(self.name.text().strip()))
 
     def accept(self):
         self._save()

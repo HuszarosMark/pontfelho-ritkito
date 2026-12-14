@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Point Cloud Thinner – certificate</title>
+<style>
+	* { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
+	body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f3f5f9; color: #1f2937; }
+	.card { width: min(620px, 94vw); background: #fff; border: 1px solid #e3e7ee; border-radius: 14px; padding: 28px; margin: 24px 0; }
+	h1 { font-size: 20px; margin: 0 0 4px; }
+	h2 { font-size: 15px; margin: 22px 0 8px; }
+	p, li { font-size: 14px; line-height: 1.5; }
+	.sub { color: #6b7280; margin: 0 0 18px; }
+	ol { padding-left: 20px; margin: 0; }
+	code { background: #f3f5f9; padding: 1px 5px; border-radius: 4px; font-family: Consolas, monospace; font-size: 13px; }
+	.fp { font-family: Consolas, monospace; font-size: 12px; word-break: break-all; background: #f3f5f9;
+	      border: 1px solid #e3e7ee; border-radius: 8px; padding: 10px; }
+	a.btn { display: inline-block; padding: 10px 16px; border-radius: 8px; background: #2563eb; color: #fff;
+	        font-weight: 600; text-decoration: none; font-size: 15px; }
+	.next { margin-top: 22px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="card">
+	<h1>Point Cloud Thinner</h1>
+	<p class="sub">Set up a secure (HTTPS) connection on this computer – you only need to do this once.</p>
+
+	<p>The server (<b>{{HOST}}</b>) encrypts traffic with its own local certificate authority. Once you mark it
+	as trusted on this computer, the browser opens the page with a padlock and without warnings.
+	The certificate authority is only valid for local network addresses and for this server name.</p>
+
+	<p><a class="btn" href="/ca.crt">Download certificate</a></p>
+
+	<h2>Verification</h2>
+	<p>The SHA-256 fingerprint of the downloaded certificate must match the one shown on the server computer
+	in the program's “Network server › HTTPS…” window:</p>
+	<div class="fp">{{FP}}</div>
+
+	<h2>Windows (Edge, Chrome)</h2>
+	<ol>
+		<li>Open the downloaded <code>.crt</code> file › <b>Install Certificate…</b></li>
+		<li><b>Current User</b> › Next.</li>
+		<li><b>Place all certificates in the following store</b> › Browse ›
+			<b>Trusted Root Certification Authorities</b> › Next › Finish › Yes.</li>
+		<li>Restart the browser.</li>
+	</ol>
+
+	<h2>Firefox</h2>
+	<p>Settings › Privacy &amp; Security › Certificates › <b>View Certificates</b> ›
+	Authorities › Import › tick “Trust this CA to identify websites”.</p>
+
+	<h2>Many computers at once</h2>
+	<p>IT can also deploy it to the “Trusted Root Certification Authorities” store
+	using Group Policy (GPO) or Intune.</p>
+
+	<p class="next">Then: <a id="go" href="/">open the server over HTTPS</a></p>
+</div>
+<script>
+	// opened over http: the next link should point to https
+	if (location.protocol === "http:") document.getElementById("go").href = "https://" + location.host + "/";
+</script>
+</body>
+</html>

@@ -17,6 +17,10 @@ using PclIO;
 
 internal static class Program
 {
+    // a program nyelve (a Pontfelhő Ritkító adja át: PR_LANG=hu|en)
+    private static bool En = Environment.GetEnvironmentVariable("PR_LANG") == "en";
+    private static string L(string hu, string en) => En ? en : hu;
+
     private static int Main(string[] args)
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
@@ -25,13 +29,14 @@ internal static class Program
         {
             if (args.Length >= 2 && args[0] == "info") return Info(args[1]);
             if (args.Length >= 3 && args[0] == "dump") return Dump(args[1], args[2], args.Skip(3).ToArray());
-            Console.Error.WriteLine("Használat: LgsxReader info <bemenet> | dump <bemenet> <kimenet.bin> [--step N] [--threads N]");
+            Console.Error.WriteLine(L("Használat: LgsxReader info <bemenet> | dump <bemenet> <kimenet.bin> [--step N] [--threads N]",
+                                      "Usage: LgsxReader info <input> | dump <input> <output.bin> [--step N] [--threads N]"));
             return 1;
         }
-        catch (FileNotFoundException ex) { Console.Error.WriteLine("HIBA: a fájl nem található: " + ex.Message); return 2; }
-        catch (NotSupportedException ex) { Console.Error.WriteLine("HIBA: nem támogatott formátum vagy változat: " + ex.Message); return 3; }
-        catch (InvalidDataException ex) { Console.Error.WriteLine("HIBA: sérült vagy nem olvasható fájl: " + ex.Message); return 3; }
-        catch (Exception ex) { Console.Error.WriteLine("HIBA: " + ex.GetType().Name + ": " + ex.Message); return 4; }
+        catch (FileNotFoundException ex) { Console.Error.WriteLine(L("HIBA: a fájl nem található: ", "ERROR: file not found: ") + ex.Message); return 2; }
+        catch (NotSupportedException ex) { Console.Error.WriteLine(L("HIBA: nem támogatott formátum vagy változat: ", "ERROR: unsupported format or version: ") + ex.Message); return 3; }
+        catch (InvalidDataException ex) { Console.Error.WriteLine(L("HIBA: sérült vagy nem olvasható fájl: ", "ERROR: corrupt or unreadable file: ") + ex.Message); return 3; }
+        catch (Exception ex) { Console.Error.WriteLine(L("HIBA: ", "ERROR: ") + ex.GetType().Name + ": " + ex.Message); return 4; }
     }
 
     private static int Info(string input)
@@ -63,7 +68,7 @@ internal static class Program
         }
 
         using PclDocument doc = PclFile.Open(input);
-        foreach (var w in doc.Warnings) Console.Error.WriteLine("FIGYELMEZTETÉS: " + w);
+        foreach (var w in doc.Warnings) Console.Error.WriteLine(L("FIGYELMEZTETÉS: ", "WARNING: ") + w);
 
         bool hasColor = doc.Scans.Any(s => s.HasColors);
         bool hasInt = doc.Scans.Any(s => s.HasIntensities);

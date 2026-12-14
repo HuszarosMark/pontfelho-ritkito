@@ -32,6 +32,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
+from .i18n import tr
 
 DEFAULT_PORT = 8765
 POTREE_MARKER = ".pontfelho_nezo"   # = core.POTREE_MARKER
@@ -110,15 +111,15 @@ def check_password(cfg: dict, pw: str) -> bool:
 def config_problem(cfg: dict) -> str:
     """Üres szöveg, ha a szerver indítható; különben a hiba magyarul."""
     if not cfg.get("pw_hash"):
-        return "Adj meg jelszót."
+        return tr("Adj meg jelszót.")
     lib = cfg.get("library") or ""
     if not lib or not Path(lib).is_dir():
-        return "Válassz létező megosztott mappát."
+        return tr("Válassz létező megosztott mappát.")
     if not 1 <= int(cfg.get("port", 0)) <= 65535:
-        return "Érvénytelen port."
+        return tr("Érvénytelen port.")
     b = cfg.get("bind") or "0.0.0.0"
     if b != "0.0.0.0" and b not in local_addresses() and b != "127.0.0.1":
-        return f"A figyelő cím ({b}) nem tartozik ehhez a géphez. Válassz másikat a Tűzfal / hálózat ablakban."
+        return tr('A figyelő cím ({0}) nem tartozik ehhez a géphez. Válassz másikat a Tűzfal / hálózat ablakban.').format(b)
     return ""
 
 
@@ -251,7 +252,7 @@ class JobQueue:
                 pid = int(j.get("pid") or 0)
                 if pid and pid_alive(pid) and Path(process_image(pid)).name.lower() == Path(sys.executable).name.lower():
                     kill_tree(pid)
-                j["state"], j["message"] = "error", "Megszakadt (a szerver újraindult)."
+                j["state"], j["message"] = "error", tr("Megszakadt (a szerver újraindult).")
         self.jobs = self.jobs[-50:]
         self._save()
 
@@ -274,7 +275,7 @@ class JobQueue:
                 n += 1
                 final = f"{base}_{n}"
             job = {"id": secrets.token_hex(6), "source": source, "name": final, "params": params,
-                   "state": "queued", "progress": 0.0, "message": "Sorban vár…", "created": time.time(),
+                   "state": "queued", "progress": 0.0, "message": tr("Sorban vár…"), "created": time.time(),
                    "finished": None, "pid": 0}
             self.jobs.append(job)
             self.jobs = self.jobs[-50:]
@@ -287,7 +288,7 @@ class JobQueue:
                 if j["id"] == jid and j["state"] in ("queued", "running"):
                     if j["state"] == "running" and j.get("pid"):
                         kill_tree(int(j["pid"]))
-                    j["state"], j["message"], j["finished"] = "cancelled", "Megszakítva.", time.time()
+                    j["state"], j["message"], j["finished"] = "cancelled", tr("Megszakítva."), time.time()
                     self._save()
                     return True
         return False
@@ -323,7 +324,7 @@ class JobQueue:
                 p = subprocess.Popen(self_command("--job", str(specf)), creationflags=flags,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 self.procs[nxt["id"]] = p
-                nxt.update(state="running", pid=p.pid, message="Indul…", started=time.time())
+                nxt.update(state="running", pid=p.pid, message=tr("Indul…"), started=time.time())
                 self._save()
                 return
             # a futó munka állapota
@@ -341,14 +342,15 @@ class JobQueue:
                 else:
                     running["state"] = "error"
                     if not st.get("state"):
-                        running["message"] = "A feldolgozás váratlanul leállt."
+                        running["message"] = tr("A feldolgozás váratlanul leállt.")
                 running["finished"] = time.time()
                 self.procs.pop(running["id"], None)
                 self._save()
 
 
 def _n(n: int) -> str:
-    return f"{n:,}".replace(",", " ")
+    from .i18n import fmt_n
+    return fmt_n(n)
 
 
 def run_job(spec_file: str) -> int:
@@ -371,33 +373,33 @@ def run_job(spec_file: str) -> int:
         return lambda f, m: write("running", lo + (hi - lo) * max(0.0, min(1.0, f)), m)
 
     try:
-        write("running", 0.0, "Programkönyvtárak betöltése…", True)
+        write("running", 0.0, tr("Programkönyvtárak betöltése…"), True)
         from . import core
         pc = core.load_cloud(spec["source"], 1, stage(0.0, 0.35))
-        write("running", 0.35, "Pontsűrűség mérése…", True)
+        write("running", 0.35, tr("Pontsűrűség mérése…"), True)
         s = core.estimate_spacing(pc.xyz)
         n0 = len(pc)
-        notes = [f"eredeti: {_n(n0)} pont, pontköz {s * 1000:.1f} mm"]
+        notes = [tr('eredeti: {0} pont, pontköz {1:.1f} mm').format(_n(n0), s * 1000)]
         flo = core.default_clean_params(len(pc), s) if spec.get("floating") else None
         frac = float(spec.get("sparse_frac") or 0)
         spa = (0.0, frac / 100.0) if frac > 0 else None
         if flo or spa:
             pc, st = core.clean_cloud(pc, floating=flo, sparse=spa, progress=stage(0.36, 0.5))
-            notes.append(f"tisztítás: {_n(st['removed'])} pont törölve")
+            notes.append(tr('tisztítás: {0} pont törölve').format(_n(st['removed'])))
         voxel = float(spec.get("voxel_mm") or 0) / 1000.0
         if voxel > s:
-            write("running", 0.5, "Ritkítás…", True)
+            write("running", 0.5, tr("Ritkítás…"), True)
             pc = core.voxel_downsample(pc, voxel)
-            notes.append(f"ritkítva: {_n(len(pc))} pont ({voxel * 1000:.1f} mm)")
+            notes.append(tr('ritkítva: {0} pont ({1:.1f} mm)').format(_n(len(pc)), voxel * 1000))
         if spec.get("export_path"):
             core.export_cloud(pc, spec["export_path"], stage(0.52, 0.6))
-            notes.append("export: " + Path(spec["export_path"]).name)
+            notes.append(tr("export: ") + Path(spec["export_path"]).name)
         core.export_potree(pc, spec["out"], spec["title"], stage(0.6, 0.99))
-        write("done", 1.0, "Kész – " + "; ".join(notes), True)
+        write("done", 1.0, tr("Kész – ") + "; ".join(notes), True)
         return 0
     except Exception as ex:  # noqa: BLE001
         _log("feldolgozás hiba:\n" + traceback.format_exc())
-        write("error", 0.0, f"Hiba: {ex}", True)
+        write("error", 0.0, tr("Hiba: {0}").format(ex), True)
         return 1
 
 
@@ -405,6 +407,11 @@ def run_job(spec_file: str) -> int:
 def _page(name: str) -> bytes:
     """A webes portál oldalai (a csomag web mappájából)."""
     base = Path(sys._MEIPASS) / "pontfelho_ritkito" if hasattr(sys, "_MEIPASS") else Path(__file__).resolve().parent
+    from .i18n import LANG
+    if LANG != "hu":   # nyelvi változat: login.en.html stb.
+        loc = base / "web" / name.replace(".html", f".{LANG}.html")
+        if loc.exists():
+            return loc.read_bytes()
     return (base / "web" / name).read_bytes()
 
 
@@ -535,7 +542,7 @@ class Handler(BaseHTTPRequestHandler):
     def _body(self) -> dict:
         n = int(self.headers.get("Content-Length") or 0)
         if n > 100_000:
-            raise ValueError("túl nagy kérés")
+            raise ValueError(tr("túl nagy kérés"))
         raw = self.rfile.read(n) if n else b"{}"
         return json.loads(raw.decode("utf-8") or "{}")
 
@@ -561,7 +568,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:  # noqa: BLE001
             _log("GET hiba " + self.path + "\n" + traceback.format_exc())
             try:
-                self._send(500, "Belső hiba".encode("utf-8"), "text/plain; charset=utf-8")
+                self._send(500, tr("Belső hiba").encode("utf-8"), "text/plain; charset=utf-8")
             except Exception:  # noqa: BLE001
                 pass
 
@@ -573,7 +580,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as ex:  # noqa: BLE001
             _log("POST hiba " + self.path + "\n" + traceback.format_exc())
             try:
-                self._json({"error": f"Hiba: {ex}"}, 500)
+                self._json({"error": tr("Hiba: {0}").format(ex)}, 500)
             except Exception:  # noqa: BLE001
                 pass
 
@@ -590,7 +597,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, page[0], page[1], page[2])
         if not self.app.valid(self._cookie()):
             if path.startswith("/api/"):
-                return self._json({"error": "Lépj be újra."}, 401)
+                return self._json({"error": tr("Lépj be újra.")}, 401)
             return self._redirect("/login")
         if path in ("/", "/index.html"):
             return self._send(200, _page("portal.html"), "text/html; charset=utf-8")
@@ -600,7 +607,7 @@ class Handler(BaseHTTPRequestHandler):
             parts = path[3:].split("/", 1)
             view = self.app.resolve(parts[0])
             if view is None or not (view / POTREE_MARKER).exists():
-                return self._send(404, "Nincs ilyen nézet".encode("utf-8"), "text/plain; charset=utf-8")
+                return self._send(404, tr("Nincs ilyen nézet").encode("utf-8"), "text/plain; charset=utf-8")
             if len(parts) == 1:
                 return self._redirect("/v/" + url.path[3:].split("/", 1)[0] + "/index.html")
             rel = parts[1] or "index.html"
@@ -612,13 +619,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(f)
         if path.startswith("/dl/"):
             if not self.app.cfg.get("allow_download"):
-                return self._send(403, "A letöltés ki van kapcsolva a szerveren.".encode("utf-8"),
+                return self._send(403, tr("A letöltés ki van kapcsolva a szerveren.").encode("utf-8"),
                                   "text/plain; charset=utf-8")
             f = self.app.resolve(path[4:])
             if f is None or f.parent != self.app.library or f.suffix.lower() not in INPUT_EXTS:
                 return self._send(404, b"", "text/plain")
             return self._file(f, attachment=True)
-        return self._send(404, "Nincs ilyen oldal".encode("utf-8"), "text/plain; charset=utf-8")
+        return self._send(404, tr("Nincs ilyen oldal").encode("utf-8"), "text/plain; charset=utf-8")
 
     def _file(self, f: Path, attachment: bool = False):
         if not f.is_file():
@@ -668,17 +675,17 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         ip = self.client_address[0]
         if not self._same_origin():
-            return self._json({"error": "Tiltott kérés."}, 403)
+            return self._json({"error": tr("Tiltott kérés.")}, 403)
         if path == "/api/login":
             wait = self.app.locked_out(ip)
             if wait:
-                return self._json({"error": f"Túl sok hibás próbálkozás. Várj {wait} másodpercet."}, 429)
+                return self._json({"error": tr('Túl sok hibás próbálkozás. Várj {0} másodpercet.').format(wait)}, 429)
             pw = str(self._body().get("password", ""))
             if not check_password(self.app.cfg, pw):
                 self.app.failed(ip)
                 _log(f"hibás jelszó: {ip}")
                 time.sleep(0.6)
-                return self._json({"error": "Hibás jelszó."}, 403)
+                return self._json({"error": tr("Hibás jelszó.")}, 403)
             tok = self.app.new_session()
             _log(f"belépés: {ip}")
             return self._json({"ok": True}, 200, {
@@ -688,16 +695,16 @@ class Handler(BaseHTTPRequestHandler):
             self.app.drop(self._cookie())
             return self._json({"ok": True}, 200, {"Set-Cookie": "pr_sid=; Path=/; Max-Age=0"})
         if not self.app.valid(self._cookie()):
-            return self._json({"error": "Lépj be újra."}, 401)
+            return self._json({"error": tr("Lépj be újra.")}, 401)
         if path == "/api/jobs":
             b = self._body()
             src = self.app.resolve(str(b.get("source", "")))
             if src is None or not src.is_file() or src.parent != self.app.library \
                     or src.suffix.lower() not in INPUT_EXTS:
-                return self._json({"error": "Nincs ilyen forrásfájl a megosztott mappában."}, 400)
+                return self._json({"error": tr("Nincs ilyen forrásfájl a megosztott mappában.")}, 400)
             exp = str(b.get("export") or "")
             if exp not in EXPORT_EXTS:
-                return self._json({"error": "Ismeretlen exportformátum."}, 400)
+                return self._json({"error": tr("Ismeretlen exportformátum.")}, 400)
             params = {"voxel_mm": max(0.0, min(1000.0, float(b.get("voxel_mm") or 0))),
                       "floating": bool(b.get("floating")),
                       "sparse_frac": max(0.0, min(90.0, float(b.get("sparse_frac") or 0))),
@@ -709,7 +716,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/jobs/([0-9a-f]+)/cancel", path)
         if m:
             return self._json({"ok": self.app.jobs.cancel(m.group(1))})
-        return self._json({"error": "Ismeretlen kérés."}, 404)
+        return self._json({"error": tr("Ismeretlen kérés.")}, 404)
 
 
 class _Server(ThreadingHTTPServer):
@@ -792,7 +799,7 @@ def _plain_http(sock: socket.socket, cfg: dict) -> None:
                   + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
             sock.sendall(hdr.encode("latin-1") + (body if parts[0] != "HEAD" else b""))
         elif host:
-            body = "Ez a szerver csak HTTPS-en érhető el.".encode("utf-8")
+            body = tr("Ez a szerver csak HTTPS-en érhető el.").encode("utf-8")
             sock.sendall((f"HTTP/1.1 301 Moved Permanently\r\nLocation: https://{host}{target}\r\n"
                           f"Content-Type: text/plain; charset=utf-8\r\nContent-Length: {len(body)}\r\n"
                           "Connection: close\r\n\r\n").encode("latin-1") + body)
@@ -833,7 +840,7 @@ def run_server(cfg_file: str | None = None) -> int:
     try:
         httpd = _Server((cfg.get("bind") or "0.0.0.0", port), Handler)
     except OSError as ex:
-        msg = f"A {port}-as port foglalt vagy nem használható ({ex.strerror or ex}). Válassz másik portot."
+        msg = tr('A {0}-as port foglalt vagy nem használható ({1}). Válassz másik portot.').format(port, ex.strerror or ex)
         state(state="error", error=msg)
         _log(msg)
         return EXIT_CONFIG

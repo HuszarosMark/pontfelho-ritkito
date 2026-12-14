@@ -21,6 +21,7 @@ from PySide6.QtGui import QFont, QIcon, QPixmap
 from . import core
 from . import server as netsrv
 from . import __version__
+from .i18n import tr, fmt_n as _fmt_n
 
 SLIDER_MAX = 1000
 RANGE_FACTOR = 200.0  # a csúszka a jelenlegi pontköz 1×–200×-áig állít
@@ -75,18 +76,20 @@ def _free_ram() -> int:
 def translate_warning(w: str) -> str:
     """Az LGSX-olvasó angol figyelmeztetései magyarul."""
     import re
+    from .i18n import LANG
+    if LANG == "en":
+        return w
     m = re.match(r"The container lists (\d+) setup entries; points are not assigned", w)
     if m:
-        return (f"a fájlban {m.group(1)} szkennerállás van; a pontok egy közös felhőként töltődnek be "
-                "(ritkításhoz és exporthoz ez nem gond).")
+        return (tr('a fájlban {0} szkennerállás van; a pontok egy közös felhőként töltődnek be (ritkításhoz és exporthoz ez nem gond).').format(m.group(1)))
     if w.startswith("Scan poses and bounds are not read"):
-        return ("az állások pozíciói nem kerülnek át, a pontok a fájl közös (regisztrált) "
-                "koordinátarendszerében vannak.")
+        return (tr("az állások pozíciói nem kerülnek át, a pontok a fájl közös (regisztrált) "
+                "koordinátarendszerében vannak."))
     return w
 
 
 def fmt_n(n: int) -> str:
-    return f"{n:,}".replace(",", " ")
+    return _fmt_n(n)
 
 
 class Worker(QObject):
@@ -110,7 +113,7 @@ class Worker(QObject):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"Pontfelhő Ritkító {__version__}")
+        self.setWindowTitle(tr('Pontfelhő Ritkító {0}').format(__version__))
         self.resize(1180, 800)
         self.cloud: core.PointCloud | None = None
         self.cloud_raw: core.PointCloud | None = None   # tisztítás előtti felhő (visszaállításhoz)
@@ -202,9 +205,9 @@ class MainWindow(QMainWindow):
         hdr.addWidget(logo)
         tbox = QVBoxLayout()
         tbox.setSpacing(0)
-        t = QLabel("Pontfelhő Ritkító")
+        t = QLabel(tr("Pontfelhő Ritkító"))
         t.setObjectName("appTitle")
-        sub = QLabel("Pontfelhő-feldolgozás, webes nézet és STL háló")
+        sub = QLabel(tr("Pontfelhő-feldolgozás, webes nézet és STL háló"))
         sub.setObjectName("muted")
         tbox.addWidget(t)
         tbox.addWidget(sub)
@@ -232,38 +235,38 @@ class MainWindow(QMainWindow):
         body.addWidget(scroll, 3)
 
         # 1. forrás
-        c1 = self._card(left, "1", "Forrás")
+        c1 = self._card(left, "1", tr("Forrás"))
         r = QHBoxLayout()
         self.in_path = QLineEdit()
         self.in_path.setPlaceholderText("LGSX, E57, LAS/LAZ, PTS, PLY, XYZ")
-        b_in = QPushButton("Tallózás…")
+        b_in = QPushButton(tr("Tallózás…"))
         b_in.clicked.connect(self.pick_input)
         r.addWidget(self.in_path, 1)
         r.addWidget(b_in)
         c1.addLayout(r)
         r = QHBoxLayout()
         r.addStretch(1)
-        self.b_load = QPushButton("Beolvasás")
+        self.b_load = QPushButton(tr("Beolvasás"))
         self.b_load.setObjectName("primary")
         self.b_load.clicked.connect(self.load)
         r.addWidget(self.b_load)
         c1.addLayout(r)
-        self.lbl_info = self._muted("Nincs beolvasott fájl.")
+        self.lbl_info = self._muted(tr("Nincs beolvasott fájl."))
         self.lbl_info.setTextInteractionFlags(Qt.TextSelectableByMouse)
         c1.addWidget(self.lbl_info)
 
         # 2. tisztítás: lebegő pontok
-        cc = self._card(left, "2", "Tisztítás")
-        self.chk_sparse = QCheckBox("Ritka területek törlése")
+        cc = self._card(left, "2", tr("Tisztítás"))
+        self.chk_sparse = QCheckBox(tr("Ritka területek törlése"))
         cc.addWidget(self.chk_sparse)
         r = QHBoxLayout()
         r.addSpacing(22)
-        r.addWidget(QLabel("Küszöb"))
+        r.addWidget(QLabel(tr("Küszöb")))
         self.sparse_frac = QSlider(Qt.Horizontal)
         self.sparse_frac.setRange(1, 90)
         self.sparse_frac.setValue(10)
         self.sparse_frac.setMaximumWidth(220)
-        self.sparse_frac.setToolTip("Törlési küszöb a medián helyi sűrűséghez képest")
+        self.sparse_frac.setToolTip(tr("Törlési küszöb a medián helyi sűrűséghez képest"))
         self.lbl_sparse_frac = QLabel()
         self.sparse_frac.valueChanged.connect(
             lambda v: self.lbl_sparse_frac.setText(f"{v}%"))
@@ -271,22 +274,22 @@ class MainWindow(QMainWindow):
         r.addWidget(self.sparse_frac)
         r.addWidget(self.lbl_sparse_frac)
         r.addSpacing(12)
-        r.addWidget(QLabel("Környezet"))
+        r.addWidget(QLabel(tr("Környezet")))
         self.sparse_cell = QDoubleSpinBox()
         self.sparse_cell.setDecimals(1)
         self.sparse_cell.setRange(0, 500)
         self.sparse_cell.setValue(0)
         self.sparse_cell.setSuffix(" cm")
-        self.sparse_cell.setSpecialValueText("automatikus")
+        self.sparse_cell.setSpecialValueText(tr("automatikus"))
         r.addWidget(self.sparse_cell)
         r.addStretch(1)
         cc.addLayout(r)
-        self.chk_floating = QCheckBox("Lebegő pontok törlése")
+        self.chk_floating = QCheckBox(tr("Lebegő pontok törlése"))
         self.chk_floating.setChecked(True)
         cc.addWidget(self.chk_floating)
         r = QHBoxLayout()
         r.addSpacing(22)
-        r.addWidget(QLabel("Kapcsolódás"))
+        r.addWidget(QLabel(tr("Kapcsolódás")))
         self.clean_link = QDoubleSpinBox()
         self.clean_link.setDecimals(1)
         self.clean_link.setRange(0.5, 200)
@@ -294,21 +297,21 @@ class MainWindow(QMainWindow):
         self.clean_link.setSuffix(" cm")
         r.addWidget(self.clean_link)
         r.addSpacing(12)
-        r.addWidget(QLabel("Min. csoport"))
+        r.addWidget(QLabel(tr("Min. csoport")))
         self.clean_min = QSpinBox()
         self.clean_min.setRange(1, 2_000_000_000)
         self.clean_min.setSingleStep(1000)
         self.clean_min.setValue(1000)
-        self.clean_min.setSuffix(" pont")
+        self.clean_min.setSuffix(tr(" pont"))
         self.clean_min.setGroupSeparatorShown(True)
         r.addWidget(self.clean_min)
         r.addStretch(1)
         cc.addLayout(r)
         r = QHBoxLayout()
-        self.b_clean = QPushButton("Tisztítás")
+        self.b_clean = QPushButton(tr("Tisztítás"))
         self.b_clean.setEnabled(False)
         self.b_clean.clicked.connect(self.clean_floating)
-        self.b_unclean = QPushButton("Visszaállítás")
+        self.b_unclean = QPushButton(tr("Visszaállítás"))
         self.b_unclean.setEnabled(False)
         self.b_unclean.clicked.connect(self.undo_clean)
         r.addWidget(self.b_clean)
@@ -319,9 +322,9 @@ class MainWindow(QMainWindow):
         cc.addWidget(self.lbl_clean)
 
         # 3. sűrűség + megtekintés
-        c2 = self._card(left, "3", "Pontsűrűség")
+        c2 = self._card(left, "3", tr("Pontsűrűség"))
         r = QHBoxLayout()
-        r.addWidget(QLabel("Rácsméret"))
+        r.addWidget(QLabel(tr("Rácsméret")))
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setRange(0, SLIDER_MAX)
         self.slider.setEnabled(False)
@@ -340,10 +343,10 @@ class MainWindow(QMainWindow):
         self.lbl_target = self._muted("")
         c2.addWidget(self.lbl_target)
         r = QHBoxLayout()
-        self.b_view = QPushButton("Megtekintés")
+        self.b_view = QPushButton(tr("Megtekintés"))
         self.b_view.setEnabled(False)
         self.b_view.clicked.connect(self.view_reduced)
-        b_open_view = QPushButton("Mentett nézet…")
+        b_open_view = QPushButton(tr("Mentett nézet…"))
         b_open_view.clicked.connect(self.open_saved_view)
         r.addWidget(self.b_view)
         r.addWidget(b_open_view)
@@ -351,7 +354,7 @@ class MainWindow(QMainWindow):
         c2.addLayout(r)
 
         # 3. exportálás
-        c3 = self._card(left, "4", "Exportálás")
+        c3 = self._card(left, "4", tr("Exportálás"))
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
         c3.addWidget(self.tabs)
@@ -368,25 +371,25 @@ class MainWindow(QMainWindow):
         self.out_fmt.addItems(core.OUTPUT_FORMATS.keys())
         self.out_fmt.currentIndexChanged.connect(self.fmt_changed)
         self.out_path = QLineEdit()
-        b_out = QPushButton("Tallózás…")
+        b_out = QPushButton(tr("Tallózás…"))
         b_out.clicked.connect(self.pick_output)
-        form.addWidget(QLabel("Formátum"), 0, 0)
+        form.addWidget(QLabel(tr("Formátum")), 0, 0)
         form.addWidget(self.out_fmt, 0, 1, 1, 2)
-        form.addWidget(QLabel("Kimenet"), 1, 0)
+        form.addWidget(QLabel(tr("Kimenet")), 1, 0)
         form.addWidget(self.out_path, 1, 1)
         form.addWidget(b_out, 1, 2)
         form.setColumnStretch(1, 1)
         lp.addLayout(form)
         r = QHBoxLayout()
         r.addStretch(1)
-        self.b_save = QPushButton("Mentés")
+        self.b_save = QPushButton(tr("Mentés"))
         self.b_save.setObjectName("primary")
         self.b_save.setEnabled(False)
         self.b_save.clicked.connect(self.save_cloud)
         r.addWidget(self.b_save)
         lp.addLayout(r)
         lp.addStretch(1)
-        self.tabs.addTab(tp, "Pontfelhő")
+        self.tabs.addTab(tp, tr("Pontfelhő"))
 
         # -- STL fül
         ts = QWidget()
@@ -394,29 +397,29 @@ class MainWindow(QMainWindow):
         ls.setContentsMargins(0, 10, 0, 0)
         ls.setSpacing(10)
         r = QHBoxLayout()
-        r.addWidget(QLabel("Tűrés"))
+        r.addWidget(QLabel(tr("Tűrés")))
         self.stl_tol = QDoubleSpinBox()
         self.stl_tol.setDecimals(1)
         self.stl_tol.setRange(0.5, 1000)
         self.stl_tol.setValue(10.0)
         self.stl_tol.setSuffix(" mm")
         self.stl_tol.setMinimumWidth(110)
-        self.stl_tol.setToolTip("Megengedett eltérés (95. percentilis)")
+        self.stl_tol.setToolTip(tr("Megengedett eltérés (95. percentilis)"))
         self.stl_tol.valueChanged.connect(self.update_stl_plan)
         r.addWidget(self.stl_tol)
         r.addStretch(1)
         ls.addLayout(r)
         self.lbl_stl_plan = self._muted("")
         ls.addWidget(self.lbl_stl_plan)
-        self.chk_origin = QCheckBox("Origóba tolás")
+        self.chk_origin = QCheckBox(tr("Origóba tolás"))
         self.chk_origin.setChecked(True)
-        self.chk_mm = QCheckBox("Méter → milliméter (×1000)")
+        self.chk_mm = QCheckBox(tr("Méter → milliméter (×1000)"))
         ls.addWidget(self.chk_origin)
         ls.addWidget(self.chk_mm)
         r = QHBoxLayout()
-        r.addWidget(QLabel("Kimenet"))
+        r.addWidget(QLabel(tr("Kimenet")))
         self.stl_path = QLineEdit()
-        b_stl_p = QPushButton("Tallózás…")
+        b_stl_p = QPushButton(tr("Tallózás…"))
         b_stl_p.clicked.connect(self.pick_stl)
         r.addWidget(self.stl_path, 1)
         r.addWidget(b_stl_p)
@@ -425,14 +428,14 @@ class MainWindow(QMainWindow):
         self.lbl_stl_result = QLabel("")
         self.lbl_stl_result.setWordWrap(True)
         r.addWidget(self.lbl_stl_result, 1)
-        self.b_stl = QPushButton("STL mentése")
+        self.b_stl = QPushButton(tr("STL mentése"))
         self.b_stl.setObjectName("primary")
         self.b_stl.setEnabled(False)
         self.b_stl.clicked.connect(self.save_stl)
         r.addWidget(self.b_stl, 0, Qt.AlignTop)
         ls.addLayout(r)
         ls.addStretch(1)
-        self.tabs.addTab(ts, "STL háló")
+        self.tabs.addTab(ts, tr("STL háló"))
         left.addStretch(1)
 
         # ---------------- jobb oszlop: áttekintés + folyamat
@@ -446,17 +449,17 @@ class MainWindow(QMainWindow):
         right.setSpacing(14)
         rscroll.setWidget(right_w)
         body.addWidget(rscroll, 2)
-        co = self._card(right, "", "Áttekintés")
+        co = self._card(right, "", tr("Áttekintés"))
         g = QGridLayout()
         g.setSpacing(10)
-        self.t_points = self._tile(g, 0, 0, "PONTOK")
-        self.t_spacing = self._tile(g, 0, 1, "ÁTLAGOS PONTKÖZ")
-        self.t_extent = self._tile(g, 1, 0, "KITERJEDÉS")
-        self.t_reduced = self._tile(g, 1, 1, "RITKÍTVA")
+        self.t_points = self._tile(g, 0, 0, tr("PONTOK"))
+        self.t_spacing = self._tile(g, 0, 1, tr("ÁTLAGOS PONTKÖZ"))
+        self.t_extent = self._tile(g, 1, 0, tr("KITERJEDÉS"))
+        self.t_reduced = self._tile(g, 1, 1, tr("RITKÍTVA"))
         co.addLayout(g)
         self._build_server_card(right)
-        cp = self._card(right, "", "Folyamat")
-        self.lbl_status = self._muted("Kész.")
+        cp = self._card(right, "", tr("Folyamat"))
+        self.lbl_status = self._muted(tr("Kész."))
         cp.addWidget(self.lbl_status)
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
@@ -504,8 +507,8 @@ class MainWindow(QMainWindow):
             self._jobs.remove(pair)
             self.busy(False)
             self.bar.setValue(0)
-            self.msg("HIBA: " + err)
-            QMessageBox.critical(self, "Hiba", err)
+            self.msg(tr("HIBA: ") + err)
+            QMessageBox.critical(self, tr("Hiba"), err)
 
         worker.finished.connect(ok, Qt.QueuedConnection)
         worker.failed.connect(fail, Qt.QueuedConnection)
@@ -516,14 +519,14 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ bemenet
     def pick_input(self):
-        f, _ = QFileDialog.getOpenFileName(self, "Pontfelhő megnyitása", "", core.INPUT_FILTER)
+        f, _ = QFileDialog.getOpenFileName(self, tr("Pontfelhő megnyitása"), "", core.INPUT_FILTER)
         if not f:
             return
         self.in_path.setText(f)
         self.suggest_outputs()
 
         def job(progress):
-            progress(0.0, "Fejléc olvasása…")
+            progress(0.0, tr("Fejléc olvasása…"))
             try:
                 return core.read_info(f)
             except Exception as ex:  # noqa: BLE001
@@ -531,30 +534,30 @@ class MainWindow(QMainWindow):
 
         def done(info):
             self.bar.setValue(0)
-            self.set_status("Kész.")
+            self.set_status(tr("Kész."))
             if isinstance(info, Exception):
-                self.msg("Fejléc nem olvasható: " + str(info))
+                self.msg(tr("Fejléc nem olvasható: ") + str(info))
                 return
-            self.msg(f"{Path(f).name}: {info.fmt}, {fmt_n(info.point_count)} pont")
+            self.msg(tr("{0}: {1}, {2} pont").format(Path(f).name, info.fmt, fmt_n(info.point_count)))
             for wmsg in info.warnings:
-                self.msg("Megjegyzés: " + translate_warning(wmsg))
+                self.msg(tr("Megjegyzés: ") + translate_warning(wmsg))
             if info.point_count == 0:
-                self.msg("A fájlban nincs olvasható pont (nem támogatott változat). Használj E57 formátumot.")
+                self.msg(tr("A fájlban nincs olvasható pont (nem támogatott változat). Használj E57 formátumot."))
             need, avail = info.point_count * 64, _free_ram()   # ~64 bájt/pont csúcs a beolvasásnál
             if avail and need > avail:
-                self.msg(f"Figyelem: szükséges memória kb. {need / 2**30:.0f} GB, szabad {avail / 2**30:.0f} GB.")
+                self.msg(tr('Figyelem: szükséges memória kb. {0:.0f} GB, szabad {1:.0f} GB.').format(need / 2**30, avail / 2**30))
 
         self.run(job, done=done)
 
     def load(self):
         path = self.in_path.text().strip()
         if not path or not Path(path).exists():
-            QMessageBox.warning(self, "Hiányzó fájl", "Válassz ki egy létező bemeneti fájlt.")
+            QMessageBox.warning(self, tr("Hiányzó fájl"), tr("Válassz ki egy létező bemeneti fájlt."))
             return
 
         def job(progress):
             pc = core.load_cloud(path, 1, progress)
-            progress(0.97, "Pontsűrűség mérése…")
+            progress(0.97, tr("Pontsűrűség mérése…"))
             s = core.estimate_spacing(pc.xyz)
             return pc, s
 
@@ -573,12 +576,10 @@ class MainWindow(QMainWindow):
         s_mm = self.spacing * 1000
         dens = 1.0 / (self.spacing ** 2) if self.spacing > 0 else 0
         self.lbl_info.setText(
-            f"{Path(self.in_path.text()).name} · ≈ {fmt_n(int(dens))} pont/m² felületen · "
-            f"szín: {'van' if pc.rgb is not None else 'nincs'} · "
-            f"intenzitás: {'van' if pc.intensity is not None else 'nincs'}"
+            tr('{0} · ≈ {1} pont/m² felületen · szín: {2} · intenzitás: {3}').format(Path(self.in_path.text()).name, fmt_n(int(dens)), tr('van') if pc.rgb is not None else tr('nincs'), tr('van') if pc.intensity is not None else tr('nincs'))
 
         )
-        self.msg(f"Beolvasva: {fmt_n(len(pc))} pont, pontköz {s_mm:.2f} mm")
+        self.msg(tr('Beolvasva: {0} pont, pontköz {1:.2f} mm').format(fmt_n(len(pc)), s_mm))
         self.t_points.setText(fmt_n(len(pc)))
         self.t_spacing.setText(f"{s_mm:.2f} mm")
         self.t_extent.setText(f"{ext[0]:.1f} × {ext[1]:.1f} × {ext[2]:.1f} m")
@@ -587,7 +588,7 @@ class MainWindow(QMainWindow):
         self.stl_tol.setValue(max(self.stl_tol.value(), round(s_mm, 1)))
         self.stl_tol.blockSignals(False)
         self.update_stl_plan()
-        self.set_status("Beolvasva.")
+        self.set_status(tr("Beolvasva."))
         self.spin_mm.setRange(max(0.01, s_mm), max(s_mm * RANGE_FACTOR, 1.0))
         self.slider.blockSignals(True)
         self.slider.setValue(0)              # alapból nincs ritkítás – a felhasználó dönt
@@ -604,7 +605,7 @@ class MainWindow(QMainWindow):
         if self.cloud is None:
             return
         if not (self.chk_floating.isChecked() or self.chk_sparse.isChecked()):
-            QMessageBox.information(self, "Tisztítás", "Jelölj be legalább egy tisztítási módot.")
+            QMessageBox.information(self, tr("Tisztítás"), tr("Jelölj be legalább egy tisztítási módot."))
             return
         src = self.cloud_raw if self.cloud_raw is not None else self.cloud   # mindig az eredetiből
         flo = (self.clean_link.value() / 100.0, self.clean_min.value()) if self.chk_floating.isChecked() else None
@@ -622,15 +623,14 @@ class MainWindow(QMainWindow):
             self.t_points.setText(fmt_n(len(cleaned)))
             parts = []
             if spa:
-                parts.append(f"ritka területek: {fmt_n(st['sparse'])} pont "
-                             f"(környezet {st['cell'] * 100:.1f} cm, küszöb {spa[1] * 100:.0f}%)")
+                parts.append(tr('ritka területek: {0} pont (környezet {1:.1f} cm, küszöb {2:.0f}%)').format(fmt_n(st['sparse']), st['cell'] * 100, spa[1] * 100))
             if flo:
-                parts.append(f"lebegő: {fmt_n(st['floating'])} pont, {fmt_n(st['removed_groups'])} csoport")
+                parts.append(tr('lebegő: {0} pont, {1} csoport').format(fmt_n(st['floating']), fmt_n(st['removed_groups'])))
             self.lbl_clean.setText(
-                f"Törölve: <b>{fmt_n(rem)}</b> pont ({100 * rem / max(1, n0):.2f}%) – " + "; ".join(parts) +
-                f". Megmaradt: {fmt_n(len(cleaned))} pont.")
-            self.msg("Tisztítás: " + "; ".join(parts))
-            self.set_status("Tisztítva.")
+                tr('Törölve: <b>{0}</b> pont ({1:.2f}%) – ').format(fmt_n(rem), 100 * rem / max(1, n0)) + "; ".join(parts) +
+                tr(". Megmaradt: {0} pont.").format(fmt_n(len(cleaned))))
+            self.msg(tr("Tisztítás: ") + "; ".join(parts))
+            self.set_status(tr("Tisztítva."))
             self.b_unclean.setEnabled(True)
             self.bar.setValue(1000)
             if not self.is_original():
@@ -644,8 +644,8 @@ class MainWindow(QMainWindow):
         self.cloud, self.cloud_raw = self.cloud_raw, None
         self.reduced, self.reduced_voxel = None, -1
         self.t_points.setText(fmt_n(len(self.cloud)))
-        self.lbl_clean.setText("Visszaállítva.")
-        self.msg("Tisztítás visszavonva.")
+        self.lbl_clean.setText(tr("Visszaállítva."))
+        self.msg(tr("Tisztítás visszavonva."))
         self.b_unclean.setEnabled(False)
         if not self.is_original():
             self.preview()
@@ -658,7 +658,7 @@ class MainWindow(QMainWindow):
         self.spin_mm.blockSignals(True)
         self.spin_mm.setValue(mm)
         self.spin_mm.blockSignals(False)
-        self.lbl_target.setText(f"Rácsméret: {mm:.2f} mm · max. ≈ {fmt_n(int(1e6 / mm ** 2))} pont/m²")
+        self.lbl_target.setText(tr('Rácsméret: {0:.2f} mm · max. ≈ {1} pont/m²').format(mm, fmt_n(int(1e6 / mm ** 2))))
 
     def spin_changed(self):
         if self.spacing <= 0:
@@ -677,7 +677,7 @@ class MainWindow(QMainWindow):
     def show_original(self):
         self.t_reduced.setText("–")
         self.lbl_target.setText(
-            f"Eredeti sűrűség · átlagos pontköz {self.spacing * 1000:.2f} mm")
+            tr('Eredeti sűrűség · átlagos pontköz {0:.2f} mm').format(self.spacing * 1000))
 
     def preview(self):
         if self.cloud is None:
@@ -689,11 +689,11 @@ class MainWindow(QMainWindow):
         v = self.voxel_m()
 
         def job(progress):
-            progress(0.2, "Ritkítás számítása…")
+            progress(0.2, tr("Ritkítás számítása…"))
             r = core.voxel_downsample(self.cloud, v)
-            progress(0.8, "Az új pontköz mérése…")
+            progress(0.8, tr("Az új pontköz mérése…"))
             s = core.estimate_spacing(r.xyz)
-            progress(1.0, "Kész")
+            progress(1.0, tr("Kész"))
             return v, r, s
 
         def done(res):
@@ -701,8 +701,7 @@ class MainWindow(QMainWindow):
             n0, n1 = len(self.cloud), len(self.reduced)
             self.t_reduced.setText(f"{fmt_n(n1)}  ({100 * n1 / max(1, n0):.1f}%)")
             self.lbl_target.setText(
-                f"Rácsméret {v * 1000:.2f} mm → <b>{fmt_n(n1)}</b> pont ({100 * n1 / max(1, n0):.1f}%) · "
-                f"átlagos pontköz <b>{s_new * 1000:.2f} mm</b>")
+                tr('Rácsméret {0:.2f} mm → <b>{1}</b> pont ({2:.1f}%) · átlagos pontköz <b>{3:.2f} mm</b>').format(v * 1000, fmt_n(n1), 100 * n1 / max(1, n0), s_new * 1000))
 
         self.run(job, done=done)
 
@@ -732,38 +731,37 @@ class MainWindow(QMainWindow):
 
     def pick_output(self):
         if self.is_potree():
-            f, _ = QFileDialog.getSaveFileName(self, "Nézet mappája", self.out_path.text(), "Mappa (*)")
+            f, _ = QFileDialog.getSaveFileName(self, tr("Nézet mappája"), self.out_path.text(), tr("Mappa (*)"))
             if f:
                 self.out_path.setText(f)
             return
-        f, _ = QFileDialog.getSaveFileName(self, "Mentés másként", self.out_path.text(), self.out_fmt.currentText())
+        f, _ = QFileDialog.getSaveFileName(self, tr("Mentés másként"), self.out_path.text(), self.out_fmt.currentText())
         if f:
             self.out_path.setText(str(Path(f).with_suffix(self.out_ext())))
 
     def pick_stl(self):
-        f, _ = QFileDialog.getSaveFileName(self, "STL mentése", self.stl_path.text(), "STL (*.stl)")
+        f, _ = QFileDialog.getSaveFileName(self, tr("STL mentése"), self.stl_path.text(), "STL (*.stl)")
         if f:
             self.stl_path.setText(str(Path(f).with_suffix(".stl")))
 
     def check_target(self, path: str) -> bool:
         if not path:
-            QMessageBox.warning(self, "Hiányzó kimenet", "Add meg a kimeneti fájlt.")
+            QMessageBox.warning(self, tr("Hiányzó kimenet"), tr("Add meg a kimeneti fájlt."))
             return False
         if Path(path).resolve() == Path(self.in_path.text()).resolve():
-            QMessageBox.warning(self, "Hiba", "A kimenet nem lehet azonos a bemeneti fájllal.")
+            QMessageBox.warning(self, tr("Hiba"), tr("A kimenet nem lehet azonos a bemeneti fájllal."))
             return False
         if self.is_potree() and path == self.out_path.text().strip():
             st = core.potree_target_status(path)
             if st == "foreign":
-                QMessageBox.warning(self, "Foglalt mappa", f"{path}\nmár létezik, és nem nézetmappa.\n"
-                                    "Adj meg új vagy üres mappát.")
+                QMessageBox.warning(self, tr("Foglalt mappa"), tr('{0}\nmár létezik, és nem nézetmappa.\nAdj meg új vagy üres mappát.').format(path))
                 return False
             if st == "ours":
-                return QMessageBox.question(self, "Felülírás",
-                                            f"{path}\nmár tartalmaz egy nézetet. Felülírod?") == QMessageBox.Yes
+                return QMessageBox.question(self, tr("Felülírás"),
+                                            tr('{0}\nmár tartalmaz egy nézetet. Felülírod?').format(path)) == QMessageBox.Yes
             return True
         if Path(path).exists():
-            return QMessageBox.question(self, "Felülírás", f"{path}\nmár létezik. Felülírod?") == QMessageBox.Yes
+            return QMessageBox.question(self, tr("Felülírás"), tr('{0}\nmár létezik. Felülírod?').format(path)) == QMessageBox.Yes
         return True
 
     def get_reduced(self, progress):
@@ -771,7 +769,7 @@ class MainWindow(QMainWindow):
             return self.cloud                # nincs ritkítás: az eredeti felhő megy tovább
         v = self.voxel_m()
         if self.reduced is None or abs(self.reduced_voxel - v) > 1e-12:
-            progress(0.05, "Ritkítás…")
+            progress(0.05, tr("Ritkítás…"))
             self.reduced, self.reduced_voxel = core.voxel_downsample(self.cloud, v), v
         return self.reduced
 
@@ -782,8 +780,8 @@ class MainWindow(QMainWindow):
         if Path(path).suffix.lower() == ".csv":
             n = len(self.reduced) if self.reduced is not None else len(self.cloud)
             if n > core.NX_CSV_WARN and QMessageBox.question(
-                    self, "Nagy CSV",
-                    f"A felhő {fmt_n(n)} pontból áll (ajánlott legfeljebb {fmt_n(core.NX_CSV_WARN)}). Így is mented?") != QMessageBox.Yes:
+                    self, tr("Nagy CSV"),
+                    tr('A felhő {0} pontból áll (ajánlott legfeljebb {1}). Így is mented?').format(fmt_n(n), fmt_n(core.NX_CSV_WARN))) != QMessageBox.Yes:
                 return
 
         if self.is_potree():
@@ -795,8 +793,8 @@ class MainWindow(QMainWindow):
                 return len(r)
 
             def pdone(n):
-                self.msg(f"Nézet kész: {path} ({fmt_n(n)} pont)")
-                if QMessageBox.question(self, "Nézet kész", "A nézet elkészült. Megnyitod?") \
+                self.msg(tr('Nézet kész: {0} ({1} pont)').format(path, fmt_n(n)))
+                if QMessageBox.question(self, tr("Nézet kész"), tr("A nézet elkészült. Megnyitod?")) \
                         == QMessageBox.Yes:
                     self._start_viewer(path)
 
@@ -808,13 +806,13 @@ class MainWindow(QMainWindow):
             core.export_cloud(r, path, progress)
             return len(r)
 
-        self.run(job, done=lambda n: self.msg(f"Mentve: {path} ({fmt_n(n)} pont)"))
+        self.run(job, done=lambda n: self.msg(tr("Mentve: {0} ({1} pont)").format(path, fmt_n(n))))
 
     # ------------------------------------------------------------------ STL
     # ------------------------------------------------------------------ megtekintés
     def _start_viewer(self, folder: str):
         self._servers.append(core.open_potree(folder, hidden=True))
-        self.msg(f"Nézet megnyitva: {folder}")
+        self.msg(tr('Nézet megnyitva: {0}').format(folder))
 
     def _stop_preview(self):
         import shutil
@@ -835,12 +833,12 @@ class MainWindow(QMainWindow):
             if self._preview_proc is not None and self._preview_proc.poll() is None:
                 self._preview_proc.kill()
             self._preview_proc = core.open_potree(self._preview_dir, hidden=True)
-            self.msg("Előnézet megnyitva.")
+            self.msg(tr("Előnézet megnyitva."))
             return
         self._stop_preview()
         self._preview_seq += 1
         folder = str(core.preview_root() / f"{os.getpid()}_{self._preview_seq}")
-        title = Path(key[0]).stem + " (előnézet)"
+        title = Path(key[0]).stem + tr(" (előnézet)")
 
         def job(progress):
             r = self.get_reduced(progress)
@@ -850,17 +848,17 @@ class MainWindow(QMainWindow):
         def done(n):
             self._preview_dir, self._preview_key = folder, key
             self._preview_proc = core.open_potree(folder, hidden=True)
-            self.msg(f"Előnézet megnyitva ({fmt_n(n)} pont, rács {key[1] * 1000:.2f} mm).")
+            self.msg(tr('Előnézet megnyitva ({0} pont, rács {1:.2f} mm).').format(fmt_n(n), key[1] * 1000))
 
         self.run(job, done=done)
 
     def open_saved_view(self):
         start = self.out_path.text().strip() if self.is_potree() else ""
-        d = QFileDialog.getExistingDirectory(self, "Nézet mappája", start)
+        d = QFileDialog.getExistingDirectory(self, tr("Nézet mappája"), start)
         if not d:
             return
         if not core.is_potree_view(d):
-            QMessageBox.warning(self, "Nem nézetmappa", f"{d}\nnem a program által mentett nézet.")
+            QMessageBox.warning(self, tr("Nem nézetmappa"), tr('{0}\nnem a program által mentett nézet.').format(d))
             return
         self._start_viewer(d)
 
@@ -872,7 +870,7 @@ class MainWindow(QMainWindow):
             self.hide()
             if not getattr(self, "_tray_told", False):
                 self._tray_told = True
-                self._tray.showMessage("Pontfelhő Ritkító", "A hálózati szerver fut.",
+                self._tray.showMessage(tr("Pontfelhő Ritkító"), tr("A hálózati szerver fut."),
                                        QSystemTrayIcon.Information, 4000)
             return
         if self._srv_want:
@@ -896,9 +894,8 @@ class MainWindow(QMainWindow):
             return
         pl = core.plan_stl(len(self.cloud), self.spacing, self.stl_tol.value() / 1000)
         mins = pl["seconds"] / 60
-        t = "kevesebb mint 1 perc" if mins < 1 else (f"≈ {mins:.0f} perc" if mins < 90 else f"≈ {mins / 60:.1f} óra")
-        txt = (f"Mintavétel {pl['voxel'] * 1000:.1f} mm · ≈ {fmt_n(pl['points'])} pont · "
-               f"{pl['tiles']} csempe · várható idő: <b>{t}</b>")
+        t = tr("kevesebb mint 1 perc") if mins < 1 else (tr("≈ {0:.0f} perc").format(mins) if mins < 90 else tr('≈ {0:.1f} óra').format(mins / 60))
+        txt = (tr('Mintavétel {0:.1f} mm · ≈ {1} pont · {2} csempe · várható idő: <b>{3}</b>').format(pl['voxel'] * 1000, fmt_n(pl['points']), pl['tiles'], t))
         for w in pl["warnings"]:
             txt += f"<br><span style='color:#b45309'>⚠ {w}</span>"
         self.lbl_stl_plan.setText(txt)
@@ -910,9 +907,8 @@ class MainWindow(QMainWindow):
         tol = self.stl_tol.value() / 1000
         pl = core.plan_stl(len(self.cloud), self.spacing, tol)
         if pl["seconds"] > 20 * 60 and QMessageBox.question(
-                self, "Hosszú számítás",
-                f"Ezzel a pontossággal a háló készítése kb. {pl['seconds'] / 60:.0f} percig tart "
-                f"({pl['tiles']} csempe). Durvább pontossággal sokkal gyorsabb.\n\nElindítod?") != QMessageBox.Yes:
+                self, tr("Hosszú számítás"),
+                tr('Ezzel a pontossággal a háló készítése kb. {0:.0f} percig tart ({1} csempe). Durvább pontossággal sokkal gyorsabb.\n\nElindítod?').format(pl['seconds'] / 60, pl['tiles'])) != QMessageBox.Yes:
             return
         origin, scale = self.chk_origin.isChecked(), 1000.0 if self.chk_mm.isChecked() else 1.0
         cloud, spacing = self.cloud, self.spacing
@@ -926,20 +922,17 @@ class MainWindow(QMainWindow):
             color = "#15803d" if ok else "#b45309"
             mark = "✓" if ok else "⚠"
             self.lbl_stl_result.setText(
-                f"<span style='color:{color}'><b>{mark} {fmt_n(res['triangles'])} háromszög</b> · a pontok "
-                f"{res['within'] * 100:.1f}%-a {tol * 1000:.1f} mm-en belül · 95%-os eltérés "
-                f"{res['p95'] * 1000:.1f} mm, medián {res['p50'] * 1000:.1f} mm</span>")
-            self.msg(f"STL mentve: {path} – {fmt_n(res['triangles'])} háromszög, {res['tiles']} csempe, "
-                     f"95%-os eltérés {res['p95'] * 1000:.2f} mm, {res['seconds'] / 60:.1f} perc")
+                tr("<span style='color:{0}'><b>{1} {2} háromszög</b> · a pontok {3:.1f}%-a {4:.1f} mm-en belül · 95%-os eltérés {5:.1f} mm, medián {6:.1f} mm</span>").format(color, mark, fmt_n(res['triangles']), res['within'] * 100, tol * 1000, res['p95'] * 1000, res['p50'] * 1000))
+            self.msg(tr('STL mentve: {0} – {1} háromszög, {2} csempe, 95%-os eltérés {3:.2f} mm, {4:.1f} perc').format(path, fmt_n(res['triangles']), res['tiles'], res['p95'] * 1000, res['seconds'] / 60))
             if not ok:
-                self.msg("Figyelem: a kért pontosság nem mindenhol teljesült (zajos vagy hiányos részek, "
-                         "vagy a pontköznél finomabb tűrés).")
+                self.msg(tr("Figyelem: a kért pontosság nem mindenhol teljesült (zajos vagy hiányos részek, "
+                         "vagy a pontköznél finomabb tűrés)."))
 
         self.run(job, done=done)
 
     # ------------------------------------------------------------------ hálózati szerver
     def _build_server_card(self, parent):
-        cs = self._card(parent, "", "Hálózati szerver")
+        cs = self._card(parent, "", tr("Hálózati szerver"))
         self.lbl_srv = QLabel("")
         self.lbl_srv.setWordWrap(True)
         self.lbl_srv.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.LinksAccessibleByMouse)
@@ -954,14 +947,14 @@ class MainWindow(QMainWindow):
         self.srv_port.setRange(1024, 65535)
         self.srv_port.setValue(int(cfg.get("port") or netsrv.DEFAULT_PORT))
         g.addWidget(self.srv_port, 0, 1)
-        g.addWidget(QLabel("Jelszó"), 1, 0)
+        g.addWidget(QLabel(tr("Jelszó")), 1, 0)
         self.srv_pw = QLineEdit()
         self.srv_pw.setEchoMode(QLineEdit.Password)
         g.addWidget(self.srv_pw, 1, 1)
-        g.addWidget(QLabel("Mappa"), 2, 0)
+        g.addWidget(QLabel(tr("Mappa")), 2, 0)
         r = QHBoxLayout()
         self.srv_lib = QLineEdit(cfg.get("library") or "")
-        self.srv_lib.setPlaceholderText("Megosztott mappa")
+        self.srv_lib.setPlaceholderText(tr("Megosztott mappa"))
         b = QPushButton("…")
         b.setFixedWidth(36)
         b.clicked.connect(self._pick_srv_lib)
@@ -972,22 +965,22 @@ class MainWindow(QMainWindow):
         for wdg in (self.srv_port, self.srv_pw, self.srv_lib, b):
             wdg.setMinimumHeight(34)
         cs.addLayout(g)
-        self.srv_auto = QCheckBox("Automatikus indítás")
+        self.srv_auto = QCheckBox(tr("Automatikus indítás"))
         self.srv_auto.setChecked(bool(cfg.get("autostart", True)))
-        self.srv_dl = QCheckBox("Letöltés engedélyezése")
+        self.srv_dl = QCheckBox(tr("Letöltés engedélyezése"))
         self.srv_dl.setChecked(bool(cfg.get("allow_download")))
-        self.srv_https = QCheckBox("HTTPS (titkosított kapcsolat)")
+        self.srv_https = QCheckBox(tr("HTTPS (titkosított kapcsolat)"))
         self.srv_https.setChecked(bool(cfg.get("https", True)))
         cs.addWidget(self.srv_auto)
         cs.addWidget(self.srv_dl)
         cs.addWidget(self.srv_https)
         r = QHBoxLayout()
-        self.b_srv_start = QPushButton("Indítás")
+        self.b_srv_start = QPushButton(tr("Indítás"))
         self.b_srv_start.setObjectName("primary")
         self.b_srv_start.clicked.connect(self.start_server)
-        self.b_srv_stop = QPushButton("Leállítás")
+        self.b_srv_stop = QPushButton(tr("Leállítás"))
         self.b_srv_stop.clicked.connect(self.stop_server)
-        b_fw = QPushButton("Tűzfal / hálózat…")
+        b_fw = QPushButton(tr("Tűzfal / hálózat…"))
         b_fw.clicked.connect(self._open_firewall)
         b_tls = QPushButton("HTTPS…")
         b_tls.clicked.connect(self._open_https)
@@ -999,7 +992,7 @@ class MainWindow(QMainWindow):
         cs.addLayout(r)
 
     def _pick_srv_lib(self):
-        d = QFileDialog.getExistingDirectory(self, "Megosztott mappa", self.srv_lib.text().strip())
+        d = QFileDialog.getExistingDirectory(self, tr("Megosztott mappa"), self.srv_lib.text().strip())
         if d:
             self.srv_lib.setText(d)
 
@@ -1015,18 +1008,18 @@ class MainWindow(QMainWindow):
         self.srv_timer.start(2000)
         if QSystemTrayIcon.isSystemTrayAvailable():
             self._tray = QSystemTrayIcon(self.windowIcon(), self)
-            self._tray.setToolTip("Pontfelhő Ritkító")
+            self._tray.setToolTip(tr("Pontfelhő Ritkító"))
             m = QMenu()
-            m.addAction("Megnyitás", self._show_from_tray)
+            m.addAction(tr("Megnyitás"), self._show_from_tray)
             m.addSeparator()
-            m.addAction("Szerver leállítása és kilépés", self._quit_all)
+            m.addAction(tr("Szerver leállítása és kilépés"), self._quit_all)
             self._tray.setContextMenu(m)
             self._tray.activated.connect(
                 lambda r: self._show_from_tray() if r in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick) else None)
         cfg = netsrv.load_config()
         if netsrv.server_alive():
             self._srv_want = True        # egy korábbi indításból még fut: átvesszük a felügyeletét
-            self.msg("Hálózati szerver: fut.")
+            self.msg(tr("Hálózati szerver: fut."))
         elif cfg.get("autostart") and not netsrv.config_problem(cfg):
             self._launch_server()
         self._update_server_ui()
@@ -1046,7 +1039,7 @@ class MainWindow(QMainWindow):
         pw = self.srv_pw.text()
         if pw:
             if len(pw) < 6:
-                return "A jelszó legyen legalább 6 karakter."
+                return tr("A jelszó legyen legalább 6 karakter.")
             cfg["pw_salt"], cfg["pw_hash"] = netsrv.hash_password(pw)
         cfg.update(port=self.srv_port.value(), library=self.srv_lib.text().strip(),
                    autostart=self.srv_auto.isChecked(), allow_download=self.srv_dl.isChecked(),
@@ -1062,17 +1055,17 @@ class MainWindow(QMainWindow):
         """Indítás, vagy futó szervernél a módosított beállítások alkalmazása (újraindítás)."""
         prob = self._save_server_config()
         if prob:
-            QMessageBox.warning(self, "Hálózati szerver", prob)
+            QMessageBox.warning(self, tr("Hálózati szerver"), prob)
             return
         if self._srv_pid():
             self._kill_server()
         port = self.srv_port.value()
         if not netsrv.port_free(port, netsrv.load_config().get("bind") or "0.0.0.0"):
-            QMessageBox.warning(self, "Hálózati szerver", f"A {port}. port foglalt.")
+            QMessageBox.warning(self, tr("Hálózati szerver"), tr("A {0}. port foglalt.").format(port))
             return
         self._srv_restarts = []
         self._launch_server()
-        self.msg(f"Hálózati szerver indítása a {port}-as porton…")
+        self.msg(tr('Hálózati szerver indítása a {0}-as porton…').format(port))
         self._update_server_ui()
 
     def _launch_server(self):
@@ -1098,7 +1091,7 @@ class MainWindow(QMainWindow):
     def stop_server(self):
         self._srv_want = False
         self._kill_server()
-        self.msg("Hálózati szerver leállítva.")
+        self.msg(tr("Hálózati szerver leállítva."))
         self._update_server_ui()
 
     def _watch_server(self):
@@ -1112,45 +1105,45 @@ class MainWindow(QMainWindow):
                     or st.get("state") == "error":
                 self._srv_want = False
                 self._srv_proc = None
-                err = st.get("error") or "A szerver nem indult el."
-                self.msg("Hálózati szerver: " + err)
-                QMessageBox.warning(self, "Hálózati szerver", err)
+                err = st.get("error") or tr("A szerver nem indult el.")
+                self.msg(tr("Hálózati szerver: ") + err)
+                QMessageBox.warning(self, tr("Hálózati szerver"), err)
             else:
                 now = time.time()
                 self._srv_restarts = [t for t in self._srv_restarts if now - t < 600] + [now]
                 if len(self._srv_restarts) > 20:
                     self._srv_want = False
-                    self.msg("Hálózati szerver: ismételt leállás, automatikus újraindítás felfüggesztve. "
-                             "Napló: " + str(netsrv.log_path()))
+                    self.msg(tr("Hálózati szerver: ismételt leállás, automatikus újraindítás felfüggesztve. "
+                             "Napló: ") + str(netsrv.log_path()))
                 else:
                     if self._srv_proc is not None and self._srv_proc.poll() is None:
                         netsrv.kill_tree(self._srv_proc.pid)
-                    self.msg("Hálózati szerver: újraindítás…")
+                    self.msg(tr("Hálózati szerver: újraindítás…"))
                     self._launch_server()
         self._update_server_ui()
 
     def _update_server_ui(self):
         pid = self._srv_pid()
         cfg = netsrv.load_config()
-        self.srv_pw.setPlaceholderText("•••••• (beállítva)" if cfg.get("pw_hash")
-                                       else "min. 6 karakter")
+        self.srv_pw.setPlaceholderText(tr("•••••• (beállítva)") if cfg.get("pw_hash")
+                                       else tr("min. 6 karakter"))
         if pid:
             st = netsrv.read_state()
             port = st.get("port")
             sch = st.get("scheme") or "http"
             links = " · ".join(f"<a href='{sch}://{a}:{port}/'>{sch}://{a}:{port}/</a>"
-                               for a in (st.get("addresses") or ["<gépnév>"]))
-            lock = "🔒 " if sch == "https" else "<span style='color:#b45309'>titkosítatlan</span> · "
-            self.lbl_srv.setText(f"<span style='color:#15803d'>●</span> <b>Fut</b> · {lock}{links}")
-            self.b_srv_start.setText("Alkalmazás")
+                               for a in (st.get("addresses") or [tr("<gépnév>")]))
+            lock = "🔒 " if sch == "https" else tr("<span style='color:#b45309'>titkosítatlan</span> · ")
+            self.lbl_srv.setText(f"<span style='color:#15803d'>●</span> <b>" + tr("Fut") + f"</b> · {lock}{links}")
+            self.b_srv_start.setText(tr("Alkalmazás"))
             self.b_srv_stop.setEnabled(True)
             if self._tray is not None:
-                self._tray.setToolTip(f"Pontfelhő Ritkító – szerver fut ({port}-as port)")
+                self._tray.setToolTip(tr('Pontfelhő Ritkító – szerver fut ({0}-as port)').format(port))
                 self._tray.show()
         else:
-            txt = "indul…" if self._srv_want else "leállítva"
+            txt = tr("indul…") if self._srv_want else tr("leállítva")
             self.lbl_srv.setText(f"<span style='color:#9ca3af'>●</span> <b>{txt.capitalize()}</b>")
-            self.b_srv_start.setText("Indítás")
+            self.b_srv_start.setText(tr("Indítás"))
             self.b_srv_stop.setEnabled(self._srv_want)
             if self._tray is not None and not self._srv_want:
                 self._tray.hide()
@@ -1158,7 +1151,7 @@ class MainWindow(QMainWindow):
     def _open_https(self):
         from .https_dialog import HttpsDialog
         if HttpsDialog(self).exec() and self._srv_pid():
-            QMessageBox.information(self, "Hálózati szerver", "A HTTPS beállítás megváltozott, a szerver újraindul.")
+            QMessageBox.information(self, tr("Hálózati szerver"), tr("A HTTPS beállítás megváltozott, a szerver újraindul."))
             self.start_server()
 
     def _open_firewall(self):
@@ -1167,9 +1160,9 @@ class MainWindow(QMainWindow):
         FirewallDialog(self, self.srv_port.value()).exec()
         after = netsrv.load_config().get("bind")
         if after != before:
-            self.msg(f"Szerver figyelő címe: {after}.")
+            self.msg(tr('Szerver figyelő címe: {0}.').format(after))
             if self._srv_pid():
-                QMessageBox.information(self, "Hálózati szerver", "A figyelő cím megváltozott, a szerver újraindul.")
+                QMessageBox.information(self, tr("Hálózati szerver"), tr("A figyelő cím megváltozott, a szerver újraindul."))
                 self.start_server()
 
 
@@ -1243,6 +1236,13 @@ def apply_style(app: QApplication):
 def main():
     import sys
     app = QApplication(sys.argv)
+    # a Qt saját szövegei (Igen/Nem/Mégse gombok, szövegmező-menük) a program nyelvén
+    from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
+    from .i18n import LANG
+    QLocale.setDefault(QLocale(QLocale.Hungarian if LANG == "hu" else QLocale.English))
+    qt_tr = QTranslator(app)
+    if qt_tr.load(f"qtbase_{LANG}", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+        app.installTranslator(qt_tr)
     apply_style(app)
     app.setQuitOnLastWindowClosed(False)
     w = MainWindow()

@@ -13,7 +13,7 @@
 	const $id = id => document.getElementById(id);
 	const sleepFrame = () => new Promise(r => requestAnimationFrame(() => r()));
 	const even = n => Math.max(2, Math.floor(n / 2) * 2);
-	const fmtTime = s => s < 60 ? `${Math.round(s)} mp` : `${Math.floor(s / 60)} perc ${Math.round(s % 60)} mp`;
+	const fmtTime = s => s < 60 ? T("{0} mp", Math.round(s)) : T("{0} perc {1} mp", Math.floor(s / 60), Math.round(s % 60));
 
 	function status(msg, isErr) {
 		const el = $id("vid_status");
@@ -54,7 +54,7 @@
 			await enc.flush();
 		} catch (e) { failed = failed || e; }
 		try { if (enc.state !== "closed") enc.close(); } catch (e) { /* már zárva */ }
-		return !failed && got > 0 ? null : (failed || new Error("nem adott kimenetet"));
+		return !failed && got > 0 ? null : (failed || new Error(T("nem adott kimenetet")));
 	}
 
 	async function pickCodec(w, h, fps, bitrate, softwareOnly) {
@@ -72,8 +72,8 @@
 				console.warn("Videókódoló beállítás nem működik:", codec, hw, lastErr);
 			}
 		}
-		throw new Error(`A böngésző nem tud ${w}×${h} H.264 videót kódolni` +
-		                (lastErr ? ` (${lastErr.message})` : "") + ". Válassz kisebb felbontást vagy bitrátát.");
+		throw new Error(T("A böngésző nem tud {0}×{1} H.264 videót kódolni", w, h) +
+		                (lastErr ? ` (${lastErr.message})` : "") + T(". Válassz kisebb felbontást vagy bitrátát."));
 	}
 
 	async function openTarget(suggested, reuseHandle) {
@@ -81,7 +81,7 @@
 		if (window.showSaveFilePicker) {
 			const handle = reuseHandle || await window.showSaveFilePicker({
 				suggestedName: suggested,
-				types: [{ description: "MP4 videó", accept: { "video/mp4": [".mp4"] } }],
+				types: [{ description: T("MP4 videó"), accept: { "video/mp4": [".mp4"] } }],
 			});
 			const stream = await handle.createWritable();   // újrakezdéskor felülírja a fájlt
 			return { handle, target: new Mp4Muxer.FileSystemWritableFileStreamTarget(stream),
@@ -101,7 +101,7 @@
 
 	async function createWriter(w, h, fps, bitrate, name, opts = {}) {
 		if (typeof VideoEncoder === "undefined")
-			throw new Error("A böngésző nem támogatja a videókódolást.");
+			throw new Error(T("A böngésző nem támogatja a videókódolást."));
 		const cfg = await pickCodec(w, h, fps, bitrate, opts.softwareOnly);
 		const out = await openTarget(name, opts.handle);
 		const muxer = new Mp4Muxer.Muxer({ target: out.target, fastStart: false,
@@ -125,7 +125,7 @@
 		// fix méretű köztes vászon: ha közben átméreteződik az ablak, a videó mérete akkor sem változik
 		const stage = new OffscreenCanvas(w, h), g = stage.getContext("2d");
 		let n = 0, firstTs = null, lastTs = -1, pending = false;
-		const fail = () => Object.assign(new Error("A videókódoló leállt: " + (err && err.message ? err.message : err)),
+		const fail = () => Object.assign(new Error(T("A videókódoló leállt: ") + (err && err.message ? err.message : err)),
 		                                 { encoderError: true });
 		const api = {
 			software: cfg.hardwareAcceleration === "prefer-software",
@@ -153,7 +153,7 @@
 				// ha a kódoló menet közben leállt, az addig elkészült részt akkor is elmentjük
 				try { if (enc.state !== "closed") await enc.flush(); } catch (e) { err = err || e; }
 				try { if (enc.state !== "closed") enc.close(); } catch (e) { /* már zárva */ }
-				if (!n) { await out.abort(); throw err ? fail() : new Error("Nem készült egy képkocka sem."); }
+				if (!n) { await out.abort(); throw err ? fail() : new Error(T("Nem készült egy képkocka sem.")); }
 				muxer.finalize();
 				return out.finish();
 			},
@@ -236,7 +236,7 @@
 		if (busy) return;
 		const s = settings(), src = $id("vid_src").value;
 		const type = recorderType();
-		if (!type) { status("A böngésző nem támogatja a videófelvételt.", true); return; }
+		if (!type) { status(T("A böngésző nem támogatja a videófelvételt."), true); return; }
 		const ext = type.startsWith("video/mp4") ? "mp4" : "webm";
 		let stream;
 		try {
@@ -252,7 +252,7 @@
 			}
 		} catch (e) {
 			leaveCapture();
-			status(e.name === "NotAllowedError" ? "Felvétel megszakítva." : "Hiba: " + e.message, e.name !== "NotAllowedError");
+			status(e.name === "NotAllowedError" ? T("Felvétel megszakítva.") : T("Hiba: ") + e.message, e.name !== "NotAllowedError");
 			return;
 		}
 		const track = stream.getVideoTracks()[0];
@@ -264,7 +264,7 @@
 		} catch (e) {
 			stream.getTracks().forEach(t => t.stop());
 			leaveCapture();
-			status("Hiba: " + e.message, true);
+			status(T("Hiba: ") + e.message, true);
 			return;
 		}
 		rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
@@ -276,13 +276,13 @@
 		track.addEventListener("ended", () => { if (live) stopLive(); });   // "Megosztás leállítása" a Chrome sávjában
 		rec.start(1000);
 		setBusy(true, "live");
-		$id("vid_rec").textContent = "■ Leállítás";
+		$id("vid_rec").textContent = T("■ Leállítás");
 		$id("vid_rec").classList.add("rec");
 		const tick = () => {
 			if (!live) return;
 			const cur = track.getSettings ? track.getSettings() : set;
 			const dims = src === "screen" ? `${cur.width || "?"}×${cur.height || "?"}` : `${canvas().width}×${canvas().height}`;
-			status(`● Felvétel: ${fmtTime((performance.now() - t0) / 1000)} · ${dims} · ${(live.size() / 1048576).toFixed(0)} MB`);
+			status(T("● Felvétel: {0} · {1} · {2} MB", fmtTime((performance.now() - t0) / 1000), dims, (live.size() / 1048576).toFixed(0)));
 			setTimeout(tick, 500);
 		};
 		tick();
@@ -292,25 +292,25 @@
 		const l = live;
 		if (!l) return;
 		live = null;
-		status("Videó lezárása…");
+		status(T("Videó lezárása…"));
 		try { if (l.rec.state !== "inactive") l.rec.stop(); } catch (e) { /* már leállt */ }
 		await Promise.race([l.done, new Promise(r => setTimeout(r, 5000))]);
 		l.stream.getTracks().forEach(t => t.stop());
-		$id("vid_rec").textContent = "● Felvétel";
+		$id("vid_rec").textContent = T("● Felvétel");
 		$id("vid_rec").classList.remove("rec");
 		leaveCapture();
 		setBusy(false);
 		updateKeys();
-		if (!l.chunks.length) { status("Nem készült felvétel" + (l.error ? `: ${l.error.message || l.error}` : "."), true); return; }
-		const name = fileName("felvetel").replace(/\.mp4$/, "." + l.ext);
+		if (!l.chunks.length) { status(T("Nem készült felvétel") + (l.error ? `: ${l.error.message || l.error}` : "."), true); return; }
+		const name = fileName(T("felvetel")).replace(/\.mp4$/, "." + l.ext);
 		const a = document.createElement("a");
 		a.href = URL.createObjectURL(new Blob(l.chunks, { type: l.rec.mimeType || "video/" + l.ext }));
 		a.download = name;
 		a.click();
 		setTimeout(() => URL.revokeObjectURL(a.href), 120000);
 		const secs = (performance.now() - l.t0) / 1000;
-		status(`Kész: ${name} (${fmtTime(secs)}, ${(l.size() / 1048576).toFixed(0)} MB) – a Letöltések mappába mentve.` +
-		       (l.error ? ` Figyelem: hiba miatt leállt (${l.error.message || l.error}).` : ""), !!l.error);
+		status(T("Kész: {0} ({1}, {2} MB) – a Letöltések mappába mentve.", name, fmtTime(secs), (l.size() / 1048576).toFixed(0)) +
+		       (l.error ? T(" Figyelem: hiba miatt leállt ({0}).", l.error.message || l.error) : ""), !!l.error);
 	}
 
 	// ------------------------------------------------------------------ útvonal (flyover)
@@ -357,18 +357,18 @@
 		const v = viewer.scene.view, p = v.position.clone(), t = v.getPivot();
 		keys[i] = { p: [p.x, p.y, p.z], t: [t.x, t.y, t.z] };
 		curKey = i;
-		status(`${i + 1}. kulcspont frissítve.`);
+		status(T("{0}. kulcspont frissítve.", i + 1));
 		updateKeys();
 	}
 	function renderKeyList() {
 		const el = $id("vid_keylist");
 		if (!el) return;
 		el.innerHTML = keys.map((k, i) => `<div class="vk${i === curKey ? " cur" : ""}">
-			<span class="no" data-go="${i}" title="Ugrás">${i + 1}. kulcspont</span>
-			<button data-set="${i}" title="Felülírás a jelenlegi nézettel">⟳</button>
-			<button data-up="${i}" title="Előbbre" ${i === 0 ? "disabled" : ""}>↑</button>
-			<button data-dn="${i}" title="Hátrébb" ${i === keys.length - 1 ? "disabled" : ""}>↓</button>
-			<button class="del" data-del="${i}" title="Törlés">✕</button></div>`).join("");
+			<span class="no" data-go="${i}" title="${T("Ugrás")}">${T("{0}. kulcspont", i + 1)}</span>
+			<button data-set="${i}" title="${T("Felülírás a jelenlegi nézettel")}">⟳</button>
+			<button data-up="${i}" title="${T("Előbbre")}" ${i === 0 ? "disabled" : ""}>↑</button>
+			<button data-dn="${i}" title="${T("Hátrébb")}" ${i === keys.length - 1 ? "disabled" : ""}>↓</button>
+			<button class="del" data-del="${i}" title="${T("Törlés")}">✕</button></div>`).join("");
 		const on = (attr, fn) => el.querySelectorAll(`[data-${attr}]`).forEach(b => b.onclick = () => { if (!busy) fn(+b.dataset[attr]); });
 		on("go", gotoKey);
 		on("set", setKeyFromView);
@@ -428,11 +428,11 @@
 			const t = (performance.now() - t0) / 1000 / dur;
 			if (t >= 1) break;
 			applyCam(path(t));
-			status(`Előnézet: ${fmtTime(t * dur)} / ${fmtTime(dur)}`);
+			status(T("Előnézet: {0} / {1}", fmtTime(t * dur), fmtTime(dur)));
 			await sleepFrame();
 		}
 		applyCam(path(1));
-		status(cancel ? "Előnézet megszakítva." : "Előnézet vége.");
+		status(cancel ? T("Előnézet megszakítva.") : T("Előnézet vége."));
 		setBusy(false);
 		updateKeys();
 	}
@@ -467,7 +467,7 @@
 			setBusy(true, "render");
 			let note = "";
 			for (;;) {
-				const kind = writer.software ? "szoftveres" : "hardveres/automatikus";
+				const kind = writer.software ? T("szoftveres") : T("hardveres/automatikus");
 				const t0 = performance.now();
 				try {
 					for (let i = 0; i < frames && !cancel; i++) {
@@ -476,7 +476,7 @@
 						await writer.add(canvas(), i * 1e6 / s.fps, i === 0);
 						if (i % 5 === 0) {
 							const el = (performance.now() - t0) / 1000, eta = el / (i + 1) * (frames - i - 1);
-							status(`Renderelés: ${i + 1} / ${frames} képkocka (${w}×${h}, ${kind} kódoló) · hátravan kb. ${fmtTime(eta)}` + note);
+							status(T("Renderelés: {0} / {1} képkocka ({2}×{3}, {4} kódoló) · hátravan kb. {5}", i + 1, frames, w, h, kind, fmtTime(eta)) + note);
 						}
 					}
 					break;
@@ -487,21 +487,21 @@
 					const handle = writer.handle;
 					await writer.abort();
 					writer = null;
-					note = ` – a hardveres kódoló leállt (${e.message.replace(/^A videókódoló leállt: /, "")}), szoftveresen újrakezdve`;
-					status("A hardveres kódoló leállt, újrakezdés szoftveres kódolással…");
+					note = T(" – a hardveres kódoló leállt ({0}), szoftveresen újrakezdve", e.message.replace(T("A videókódoló leállt: "), ""));
+					status(T("A hardveres kódoló leállt, újrakezdés szoftveres kódolással…"));
 					writer = await createWriter(w, h, s.fps, s.bitrate, fileName("flyover"), { softwareOnly: true, handle });
 				}
 			}
-			status("Videó lezárása…");
+			status(T("Videó lezárása…"));
 			const name = await writer.close();
-			status(cancel ? `Megszakítva – az eddigi rész mentve: ${name}`
-			              : `Kész: ${name} (${w}×${h}, ${s.fps} fps, ${fmtTime(dur)}, ${writer.software ? "szoftveres" : "hardveres/automatikus"} kódolás)` + note);
+			status(cancel ? T("Megszakítva – az eddigi rész mentve: {0}", name)
+			              : T("Kész: {0} ({1}×{2}, {3} fps, {4}, {5} kódolás)", name, w, h, s.fps, fmtTime(dur), writer.software ? T("szoftveres") : T("hardveres/automatikus")) + note);
 		} catch (e) {
 			let saved = null;
 			if (writer && writer.frames() > 0) { try { saved = await writer.close(); } catch (e2) { await writer.abort(); } }
 			else if (writer) await writer.abort();
-			if (e.name === "AbortError") status("Mentés megszakítva.");
-			else status("Hiba: " + e.message + (saved ? ` – az addig elkészült rész mentve: ${saved}` : ""), true);
+			if (e.name === "AbortError") status(T("Mentés megszakítva."));
+			else status(T("Hiba: ") + e.message + (saved ? T(" – az addig elkészült rész mentve: {0}", saved) : ""), true);
 		}
 		leaveCapture();
 		setBusy(false);
@@ -520,14 +520,14 @@
 	function loadPath(file) {
 		file.text().then(txt => {
 			const d = JSON.parse(txt);
-			if (!Array.isArray(d.keys)) throw new Error("hibás fájl");
+			if (!Array.isArray(d.keys)) throw new Error(T("hibás fájl"));
 			keys.length = 0;
 			d.keys.forEach(k => keys.push({ p: k.p, t: k.t }));
 			if (d.duration) $id("vid_dur").value = d.duration;
 			updateKeys();
 			if (keys.length) applyCam({ p: V(keys[0].p), t: V(keys[0].t) });
-			status(`Útvonal betöltve: ${keys.length} kulcspont.`);
-		}).catch(e => status("Az útvonal nem tölthető be: " + e.message, true));
+			status(T("Útvonal betöltve: {0} kulcspont.", keys.length));
+		}).catch(e => status(T("Az útvonal nem tölthető be: ") + e.message, true));
 	}
 
 	// ------------------------------------------------------------------ indítás
@@ -539,7 +539,7 @@
 			$id("vid_rec").onclick = toggleLive;
 			$id("vid_add").onclick = addKey;
 			$id("vid_undo").onclick = () => { keys.pop(); updateKeys(); };
-			$id("vid_clear").onclick = () => { if (confirm("Törlöd az összes kulcspontot?")) { keys.length = 0; updateKeys(); } };
+			$id("vid_clear").onclick = () => { if (confirm(T("Törlöd az összes kulcspontot?"))) { keys.length = 0; updateKeys(); } };
 			$id("vid_play").onclick = playPreview;
 			$id("vid_render").onclick = renderVideo;
 			$id("vid_cancel").onclick = () => { cancel = true; };
@@ -548,11 +548,11 @@
 			$id("vid_file").onchange = e => { if (e.target.files[0]) loadPath(e.target.files[0]); e.target.value = ""; };
 			$id("vid_first").onclick = () => gotoKey(0);
 			const dpr = window.devicePixelRatio || 1;
-			$id("vid_res").options[0].text = `Natív (ablak × ${dpr.toFixed(2).replace(/\.?0+$/, "")})`;
+			$id("vid_res").options[0].text = T("Natív (ablak × {0})", dpr.toFixed(2).replace(/\.?0+$/, ""));
 			if (!window.isSecureContext)
-				status("Hálózati elérésnél a flyover videó nem érhető el.", true);
+				status(T("Hálózati elérésnél a flyover videó nem érhető el."), true);
 			else if (typeof VideoEncoder === "undefined")
-				status("A böngésző nem támogatja a videókódolást.", true);
+				status(T("A böngésző nem támogatja a videókódolást."), true);
 			updateKeys();
 		},
 	};
