@@ -76,6 +76,8 @@
 		"kiegészítő szög": "supplementary angle",
 		"szárak:": "arms:",
 		"vízszintes": "horizontal",
+		"vízszintes vetület": "horizontal projection",
+		"nem sík: eltérés a síktól {0} m": "not planar: deviation from plane {0} m",
 		"magasság": "height",
 		"dőlés": "slope",
 		"{0} szakasz:": "segments ({0}):",

@@ -245,7 +245,13 @@ const PontfelhoUI = (() => {
 			const a = [0, 1, 2].map(i => m.getAngle(i) * 180 / Math.PI);   // korábbi (háromszög) szögmérés
 			return [`<b>${fmt(a[1], 2)}°</b> (${fmt(a[0], 1)}° · ${fmt(a[2], 1)}°)`, kind];
 		}
-		if (kind === "area") return [P.length < 3 ? "–" : `<b>${fmt(m.getArea())} m²</b>`, kind];
+		if (kind === "area") {   // térbeli (kifeszített háló) terület, alatta a vízszintes vetület
+			if (P.length < 3) return ["–", kind];
+			const flat = m.getAreaFlatness ? m.getAreaFlatness() : 0;
+			return [`<b>${fmt(m.getArea())} m²</b>`
+				+ (m.getAreaHorizontal ? `<br>${T("vízszintes vetület")} ${fmt(m.getAreaHorizontal())} m²` : "")
+				+ (flat > 0.005 ? `<br>${T("nem sík: eltérés a síktól {0} m", fmt(flat, 2))}` : ""), kind];
+		}
 		if (P.length < 2) return ["–", kind];
 		if (P.length === 2 && kind !== "polyline") {           // két pont: a vetületek és a dőlés is
 			const d = P[1].clone().sub(P[0]), h = Math.hypot(d.x, d.y);

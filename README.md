@@ -1,105 +1,213 @@
 # Pontfelhő Ritkító
 
-Egyszerű Windows-program pontfelhők (elsősorban **Leica LGSX**) ritkítására és **low poly STL** exportjára.
+**Windows-program lézerszkennelt pontfelhők tisztítására, ritkítására, háló készítésére és böngészős megtekintésére.**
 
-![Felület](assets/screenshot.png)
+A program nagy pontfelhőket (elsősorban Leica LGSX, valamint E57, LAS/LAZ és más szabványos formátumok) olvas be, eltávolítja belőlük a zajt, és megadott pontközre ritkítja őket. Az eredményt szabványos formátumba, mérethű STL hálóba vagy önálló, böngészőben megnyitható 3D nézetbe menti. A feldolgozás teljes egészében a saját gépen történik; a program semmilyen adatot nem küld az internetre.
 
-## Mit tud
+Díjmentesen használható magánszemélyeknek és cégeknek egyaránt, a [felhasználási feltételek](#licenc) szerint.
 
-1. **Beolvas**: LGSX, LGS, E57, LAS/LAZ, PTS, PTX, PLY, RCS, XYZ/TXT/CSV, PCD …
-2. **Felismeri a jelenlegi sűrűséget**: átlagos pontköz (mm) és pont/m².
-3. **Tisztítás** (nem kötelező, a ritkítás előtt, visszavonható), két külön kapcsolható móddal:
-   - **Lebegő pontok törlése**: a falhoz, plafonhoz, padlóhoz nem kapcsolódó, levegőben lebegő pontok és csoportok (por, zaj, mozgó emberek/tárgyak nyomai). Kockarácson keresi az összefüggő részeket; ami bármin keresztül a szerkezethez ér, megmarad. Állítható: kapcsolódási távolság (alap 10 cm), legkisebb önálló csoport (alap a felhő 0,5%-a).
-   - **Ritka területek törlése**: ahol a helyi pontsűrűség a felhő jellemző (medián) sűrűségének egy százaléka alatt van (zajfátyol, szóródás). Állítható: küszöb (alap 10%), környezetméret (alap automatikus, kb. 200 pont/környezet). A szkennertől távoli részek és a vékony elemek (kábel, cső) természetesen ritkábbak, ezért kis küszöbbel érdemes kezdeni.
-   A két mód egymástól függetlenül, az eredeti felhőn dönt. Szimulált 28 millió pontos csarnokon a kettő együtt kb. 20 mp.
-4. **Csúszkán** (vagy mm-ben) beállítod a ritkító rács méretét. Látod, hány pont marad, és mennyi lett a ténylegesen mért új pontköz.
-5. **Menti** a ritkított felhőt: **E57**, LAS 1.4, LAZ, PTS, PLY, XYZ, **CSV (NX pontok, mm)** formátumba, vagy **Potree webes nézetként** (böngészőben nézhető mappa). A színt és az intenzitást megtartja, a koordináták pontosak maradnak (geodéziai koordinátáknál is).
-6. **STL háló megadott pontossággal**: csak a megengedett eltérést kell megadni mm-ben. A program ebből és a mért pontsűrűségből állítja be a mintavételt, a felület részletességét és a háromszögszámot. Nagy felhőt csempékre bontva hálóz, a végén megméri, hogy a pontok 95%-a a tűrésen belül van-e, és az eredményt kiírja. Kérésre origóba tolja a modellt, és méterről mm-re skálázza.
-7. **Hálózati szerver üzem**: a jobb oldali „Hálózati szerver” kártyán beállítod a portot, a jelszót és a megosztott mappát, aztán **Szerver indítása**. A helyi hálózat gépei böngészőből érik el (`http://<szerver-ip>:<port>/`), jelszóval lépnek be. Látják a mappa Potree nézeteit, megnyithatják őket, és a mappában lévő pontfelhőkből a **szerveren** futtathatnak feldolgozást: tisztítás, ritkítás, nézet készítése, kérésre E57/LAS/LAZ/PTS/PLY fájl is. A megjelenítés a kliens böngészőjében fut.
-   - A szerver külön folyamat, a program felügyeli: ha leállna, újraindítja. Minden feldolgozás újabb külön folyamatban fut, így egy elszálló munka nem viszi magával a szervert.
-   - Az ablak bezárásakor a program a tálcára kerül, és a szerver tovább fut. Leállítás: **Leállítás** gomb, vagy a tálcaikon menüjében **Szerver leállítása és kilépés**.
-   - Ha be van jelölve, a program indulásakor a szerver is elindul.
-   - **Tűzfal / hálózat…** ablak: pontosan kiírja, mit állít és hova. Egy bejövő, engedélyező TCP-szabályt tesz a Windows Defender tűzfal helyi tárolójába (wf.msc › Bejövő szabályok, `netsh advfirewall`).
-     - Mezőkben állítható: a szabály neve; a szűrés (program és port, csak port vagy csak program); a profilok (tartományi, magán, nyilvános); a távoli címek (pl. `LocalSubnet`, `10.20.0.0/16`, címtartomány); a helyi cím.
-     - A végrehajtandó netsh parancsok láthatók és kézzel átírhatók. Pontosan az fut le, ami a szövegdobozban van, rendszergazdai jóváhagyással.
-     - Egyéb gombok: lekérdezés (rendszergazda nélkül is), törlés, másolás az informatikának.
-     - Itt állítható a szerver figyelő címe is: több hálózatos (IoT + irodai) gépen csak a kiválasztott hálózati kártyán figyel.
-     - Ha a tűzfalat csoportházirend (GPO/Intune) kezeli, a helyi szabály hatástalan lehet; ilyenkor a parancsot add át az informatikának.
-     - A telepítő rendszergazdai telepítésnél egy alap szabályt is felajánl (program, tartományi és magán profil).
-   - **HTTPS** (alapból bekapcsolva, „HTTPS (titkosított kapcsolat)” jelölő): a kliensek `https://<szerver-ip>:<port>/` címen érik el, a jelszó és az adatforgalom titkosítva (TLS 1.2/1.3) megy. Ha valaki `http://`-vel nyitja meg ugyanazt a portot, a szerver átirányítja HTTPS-re. A **HTTPS…** ablakban két mód van:
-     - **Saját helyi tanúsítványkiadó** (alap): a program létrehoz egy helyi CA-t, és azzal aláírja a szervertanúsítványt a gép összes címére és nevére. A klienseken a CA-t egyszer telepíteni kell, onnan nincs figyelmeztetés. A letöltés és az útmutató a `http://<szerver>:<port>/tanusitvany` oldalon van, a bejelentkező oldalról is elérhető. Az ujjlenyomat a HTTPS ablakban ellenőrizhető, a CA onnan menthető az informatikának (GPO/Intune). A CA névkorlátozott: csak magánhálózati címekre, a gép saját címeire és nevére érvényes, idegen oldalak hamisítására nem használható. Új IP-cím vagy lejárat előtt a szervertanúsítvány indításkor magától megújul.
-     - **Céges / saját tanúsítvány**: PEM tanúsítvány (lánccal) és jelszó nélküli kulcs.
-   - HTTPS nélkül a kapcsolat titkosítatlan: csak megbízható belső hálózaton használd. Ilyenkor a böngésző a flyover videó kódolását is letiltja.
+![A program felülete](assets/screenshot.png)
 
-## Fontos: LGSX mentés
+---
 
-LGSX fájlt **csak a Leica saját, licences LGSx SDK-ja tud írni**. Ezt a Leica csak partnereinek adja ki (Geosystems Partners Network), fejlesztői és terjesztési licenckulccsal.
-Ezért a program LGSX-be nem ment. Helyette:
+## Tartalom
 
-> Mentsd **E57**-be → a Cyclone REGISTER 360-ban importáld → onnan publikáld **LGSX**-ként.
+- [Főbb funkciók](#főbb-funkciók)
+- [Rendszerkövetelmények](#rendszerkövetelmények)
+- [Telepítés](#telepítés)
+- [Használat](#használat)
+- [Támogatott formátumok](#támogatott-formátumok)
+- [Melyik kimenet mire való](#melyik-kimenet-mire-való)
+- [Böngészős 3D nézet és mérés](#böngészős-3d-nézet-és-mérés)
+- [Hálózati szerver](#hálózati-szerver)
+- [Adatkezelés és biztonság](#adatkezelés-és-biztonság)
+- [LGSX-fájlok](#lgsx-fájlok)
+- [Fejlesztés](#fejlesztés)
+- [Licenc](#licenc)
+- [English summary](#english-summary)
 
-Az LGSX beolvasása a független, MIT licencű [PclIO](https://github.com/IOExtend/PclIO) könyvtár javított, beépített példányával történik (`third_party/PclIO`, lásd [PATCHES.md](third_party/PclIO/PATCHES.md)). Ez **kísérleti** olvasó (a 22-es verziójú pontblokkokat ismeri). Ha egy fájlt nem tud beolvasni, a program kiírja a hibát; ilyenkor exportáld a felhőt E57-be a Cyclone-ból.
+---
 
-## Webes nézet
+## Főbb funkciók
 
-- **Eszközsor:**
-  - mérés: pont, távolság, magasság, szög, terület, térfogat, magassági metszet;
-  - vágás: vágótest, vágósokszög, vágás módja;
-  - nézet: körbeforgatás, repülés, mozgatás, teljes kiterjedés, irányok, perspektivikus vagy ortografikus vetítés.
-- **Mérések panel:** az összes mérés értékei, egyenként törölhetők; a metszet innen is megnyitható.
-- **Megjelenítés panel:**
-  - pontkeret, pontméret, max. pontméret, közeli vágás, méretezés;
-  - színezés (valós szín, intenzitás, magasság, egyszínű), háttér, mélységárnyékolás, látószög;
-  - mozgási sebesség.
-- **Videó panel:** felvétel és flyover. A kulcspontok listájában mindegyikre lehet ugrani, felülírható az aktuális nézettel, átrendezhető és törölhető.
-- **Repülési sebesség:** az eszközsorban − / + gombbal, gyorsválasztóval, vagy a + és − billentyűvel állítható. A beállított érték megmarad.
-- **Pontminőség:** Normál vagy Magas, alapból Magas.
+| Terület | Leírás |
+| --- | --- |
+| **Beolvasás** | LGSX, LGS, E57, LAS/LAZ, PLY, PTS, PTX, PTG, RCS/RCP, PCD, XYZ/TXT/CSV. Színt és intenzitást megtartja, geodéziai koordinátáknál is pontosan. |
+| **Sűrűségmérés** | Az átlagos pontköz (mm) és a felületi sűrűség (pont/m²) automatikus meghatározása. |
+| **Tisztítás** | Lebegő pontok (por, mozgó emberek és tárgyak nyomai) és ritka, zajos területek eltávolítása; visszavonható. |
+| **Ritkítás** | Rácsalapú ritkítás állítható rácsmérettel. Az eredeti pontok maradnak meg, átlagolás nélkül; a program az új pontközt is megméri. |
+| **STL háló** | Háló a megengedett eltérés (mm) megadásával. A program a végén ellenőrzi, hogy a pontok 95%-a a tűrésen belül van-e. |
+| **3D nézet** | Önálló, böngészőben megnyitható nézet (Potree), mérőeszközökkel, metszettel és flyover videókészítéssel. |
+| **Hálózati szerver** | A helyi hálózat gépei böngészőből érik el a nézeteket, és a szerveren indíthatnak feldolgozást. Jelszóval és HTTPS-sel védett. |
+| **Nyelv** | Teljes magyar és angol felület (program, nézet, telepítő); a telepítéskor választott nyelv szerint. |
+
+## Rendszerkövetelmények
+
+- Windows 10 vagy 11, 64 bites.
+- Memória: nagyjából 50 bájt pontonként (100 millió pont ≈ 5 GB RAM). Ha a fájl nagyobb a szabad memóriánál, a program figyelmeztet.
+- A 3D nézethez Google Chrome vagy Microsoft Edge; a videókészítéshez is ezek kellenek.
+- Ajánlott dedikált videokártya. A nézet laptopon is a nagy teljesítményű kártyát kéri.
+
+## Telepítés
+
+1. Töltse le a legfrissebb `PontfelhoRitkito-Setup-x.y.z.exe` telepítőt a [Releases](../../releases) oldalról.
+2. Futtassa, és válassza ki a nyelvet. Ez lesz a program és a nézetek nyelve is.
+3. Rendszergazdai jog nem szükséges. Rendszergazdaként telepítve a telepítő felajánlja a hálózati szerverhez szükséges tűzfalszabályt is.
+
+Frissítéskor a beállítások megmaradnak.
+
+## Használat
+
+1. **Tallózás…** – válassza ki a pontfelhőfájlt, majd **Beolvasás és sűrűség mérése**. A program a teljes felhőt olvassa be, és kiírja a pontszámot, a pontközt és a sűrűséget.
+2. **Tisztítás** (nem kötelező, a ritkítás előtt, visszavonható). Két, egymástól független mód; mindkettő az eredeti felhőn dönt:
+   - **Lebegő pontok törlése:** a szerkezethez (fal, padló, plafon) nem kapcsolódó, levegőben lévő pontcsoportokat törli. Állítható a kapcsolódási távolság (alapértelmezés 10 cm) és a legkisebb önálló csoport mérete (alapértelmezés a felhő 0,5%-a).
+   - **Ritka területek törlése:** ahol a helyi sűrűség a felhőre jellemző érték adott százaléka alatt van (alapértelmezés 10%). A szkennertől távoli részek és a vékony elemek (kábel, cső) természetesen ritkábbak, ezért érdemes kis küszöbbel kezdeni.
+3. **Ritkítás:** állítsa be a **Rácsméret** csúszkát (vagy adja meg mm-ben). Elengedéskor a program kiszámolja a megmaradó pontok számát és a ténylegesen elért pontközt.
+   - **Ritkított felhő megnézése:** mentés nélkül megnyitja az eredményt a böngészős nézetben.
+   - **Mentett nézet megnyitása…:** egy korábban mentett nézetmappát nyit meg.
+4. Válassza ki a formátumot és a kimeneti fájlt, majd **Mentés**.
+5. **STL háló** (nem kötelező, külön fül): adja meg a megengedett eltérést mm-ben. A program ebből és a mért pontsűrűségből állítja be a háló részletességét, kiírja a várható időt, a végén pedig a háromszögszámot és a mért eltérést. Kérésre a modellt az origóba tolja, és méterről milliméterre skálázza. Nagy felhőt csempékre bontva dolgoz fel.
+
+> Felület nélküli önteszt: `PontfelhoRitkito.exe --selftest <bemenet> <kimeneti mappa>` – az eredmény a `selftest.log` fájlba kerül.
+
+## Támogatott formátumok
+
+| Formátum | Beolvasás | Mentés | Megjegyzés |
+| --- | :---: | :---: | --- |
+| LGSX, LGS (Leica) | ✔ | – | Lásd: [LGSX-fájlok](#lgsx-fájlok) |
+| E57 | ✔ | ✔ | Javasolt csereformátum |
+| LAS 1.4 / LAZ | ✔ | ✔ | |
+| PLY | ✔ | ✔ | |
+| PTS | ✔ | ✔ | |
+| XYZ / TXT | ✔ | ✔ (XYZ) | |
+| CSV | ✔ | ✔ | Mentéskor Siemens NX pontimporthoz, mm-ben |
+| PTX, PTG, RCS/RCP, PCD | ✔ | – | |
+| STL | – | ✔ | Háló, a megadott pontossággal |
+| Böngészős nézet (Potree) | ✔ (megnyitás) | ✔ | Önálló, továbbadható mappa |
 
 ## Melyik kimenet mire való
 
 | Cél | Kimenet | Teendő |
 | --- | --- | --- |
-| **Leica TruView** | E57 → LGSX | A TruView csak LGS/LGSX-et nyit meg, ezt csak a Leica Cyclone tudja írni. A ritkított **E57**-et importáld a Cyclone REGISTER 360 PLUS-ba, és publikáld LGSX-ként. (Az eredeti LGSX-et a TruView közvetlenül is megnyitja.) |
-| **Siemens NX – felület** | **STL** | File › Import › STL. Az NX facet/convergent testként hozza be. Mm-es part esetén kapcsold be a m → mm átváltást. |
-| **Siemens NX – pontok** | **CSV** (mm) | File › Import › Points from File. Minden pont külön objektum lesz, ezért legfeljebb kb. 100 000 pontot használj. Ha az STL-lel együtt használod, az STL-nél kapcsold ki az origóba tolást. |
-| **Nézegetés TruView helyett** | **Potree webes nézet** | Egy mappa, amit a benne lévő `Megnyitas.bat` indít: böngészőben forgatható, mérhető (távolság, terület, magasság, metszet). Csak a saját gépen fut (1.8.1.0.1), semmit nem tölt fel az internetre. Chrome-ban vagy Edge-ben nyílik, külön profillal, a **dedikált videokártyát** kérve (laptopon nem az integrált kártyán fut); a használt kártya neve a *Megjelenítés* panelen látszik. Ugyanitt: *Max. pontméret*, *Közeli vágás* (a kamerához közeli pontok elrejtése repüléskor). A mappa egyben másolható, vagy feltehető a cég belső webszerverére. |
-| **Flyover videó** | **Potree nézet → 🎬 Videó (MP4)** | A böngészős nézetben: *Képernyőfelvétel* (amit egérrel csinálsz; csak a 3D-s kép vagy a képernyő/ablak/fül), vagy *Flyover útvonalon* kulcspontokkal, képkockánként renderelve. H.264 MP4, natív felbontás vagy Full HD / QHD / 4K, 30/60 fps, 25–160 Mbps. Csak a 3D-s kép kerül a videóba. Ha a hardveres kódoló renderelés közben leáll (pl. 4K 60 fps nagy bitrátán), a flyover automatikusan szoftveres kódolással kezdődik újra. Chrome vagy Edge kell hozzá. |
-| Egyéb (ReCap, CloudCompare, Cyclone 3DR …) | E57 / LAS / LAZ / PTS | Közvetlenül megnyitható. |
+| **Leica TruView / Cyclone** | E57 → LGSX | A ritkított E57-et importálja a Cyclone REGISTER 360-ba, és onnan publikálja LGSX-ként. |
+| **Siemens NX – felület** | STL | File › Import › STL. Milliméteres parthoz kapcsolja be a m → mm átváltást. |
+| **Siemens NX – pontok** | CSV (mm) | File › Import › Points from File. Minden pont külön objektum lesz, ezért legfeljebb kb. 100 000 pontot használjon. Ha az STL-lel együtt használja, az STL-nél kapcsolja ki az origóba tolást. |
+| **Megtekintés, mérés, megosztás** | Böngészős nézet | A mappában lévő `Megnyitas.bat` (angol telepítésnél `Open view.bat`) indítja; a mappa egyben másolható, vagy feltehető belső webszerverre. |
+| **Bemutató videó** | Böngészős nézet → Videó | Képernyőfelvétel vagy kulcspontokra épülő flyover, H.264 MP4, legfeljebb 4K / 60 fps. |
+| **Egyéb programok** (ReCap, CloudCompare, Cyclone 3DR …) | E57 / LAS / LAZ / PTS | Közvetlenül megnyitható. |
 
-## Telepítés
+## Böngészős 3D nézet és mérés
 
-A [Releases](../../releases) oldalról töltsd le a `PontfelhoRitkito-Setup-x.y.z.exe` fájlt, és futtasd. Rendszergazdai jog nem kell.
+A nézet egy önálló mappa: a benne lévő kis helyi webszerver csak a saját gépről érhető el (`127.0.0.1`), és a böngészőt külön profillal, a dedikált videokártyát kérve nyitja meg. A programból indított nézetek mindig a telepített program saját nézőjével futnak.
 
-## Használat
+### Mérőeszközök
 
-1. **Tallózás…** → válaszd ki a fájlt. A program mindig a teljes felhőt olvassa be. Ha a fájl nagyobb, mint amennyi szabad memória van, figyelmeztet.
-2. **Beolvasás és sűrűség mérése**.
-3. Beolvasás után nincs ritkítás (a csúszka a bal szélén, eredeti sűrűségen áll). Állítsd a **Rácsméret** csúszkát. Elengedéskor kiszámolja, hány pont marad, és megméri az új átlagos pontközt.
-   - **Ritkított felhő megnézése**: mentés nélkül megnyitja a ritkított felhőt a böngészőben (Potree), forgatható és mérhető. A **Mentett nézet megnyitása…** gombbal egy korábban mentett Potree nézet mappát lehet megnyitni. A programból nyitott nézetek a program bezárásakor bezárulnak, az ideiglenes előnézet törlődik.
-4. Válassz formátumot és kimeneti fájlt → **Mentés**.
-5. (Opcionális) **STL háló** fül: add meg a pontosságot mm-ben. A program kiírja a várható időt, aztán **STL mentése**. A végén megmutatja a háromszögszámot és a mért eltérést.
+| Eszköz | Eredmény |
+| --- | --- |
+| **Pont** | X, Y, Z koordináta |
+| **Távolság** | Térbeli távolság, a vízszintes és a magassági összetevő, valamint a dőlés fokban és százalékban |
+| **Vonallánc** | Teljes hossz és szakaszhosszak |
+| **Magasság** | Két pont szintkülönbsége |
+| **Szög** | A szög a középső (csúcs)pontnál, a kiegészítő szög és a szárak hossza |
+| **Terület** | A kijelölt pontok közé kifeszített háló **térbeli** felülete (vízszintes, függőleges és ferde felületen egyaránt), alatta a vízszintes vetület. Ha a pontok nem esnek egy síkba, a program jelzi a síktól való legnagyobb eltérést. |
+| **Térfogat** | Mérődoboz térfogata és méretei |
+| **Magassági metszet** | Metszet tetszőleges vonal mentén, külön ablakban |
 
-Memóriaigény: nagyjából 50 bájt pontonként (100 millió pont ≈ 5 GB RAM).
+A **Mérések** panel az összes mérés értékét mutatja; egy kattintással vágólapra másolhatók vagy törölhetők. A felvétel közben lépésenkénti útmutató segít, és az **Esc** billentyű megszakítja a mérést.
 
-## Fejlesztés / build
+**A területmérésről:** sík felületen, bármilyen dőlésben, az eredmény a kijelölt sokszög pontos területe. Görbült felületen (például íves falon vagy két fal találkozásán) a program a pontokra egy rugalmas, kifeszített hálót illeszt, és annak a felületét adja meg; a háló áttetszően látszik a nézetben. Sarok körbemérésekor a háló a sarkot átfeszíti, ezért két falat pontosabb külön-külön mérni.
 
-Követelmények: Python 3.12, .NET 8 SDK, Inno Setup 6.
+### További eszközök
+
+- **Vágás:** vágódoboz és vágósokszög, a vágás módjának választásával.
+- **Navigáció:** körbeforgatás, repülés, mozgatás, teljes kiterjedés, nézetirányok, perspektivikus vagy ortografikus vetítés; a repülési sebesség az eszközsorban vagy a + és − billentyűvel állítható.
+- **Megjelenítés:** pontkeret, pontméret, közeli vágás, színezés (valós szín, intenzitás, magasság, egyszínű), háttér, mélységárnyékolás, látószög, pontminőség.
+- **Videó:** képernyőfelvétel vagy flyover kulcspontokkal, képkockánként renderelve. Natív felbontás vagy Full HD / QHD / 4K, 30 / 60 fps, 25–160 Mbps. Ha a hardveres kódoló leáll, a program automatikusan szoftveres kódolással folytatja.
+
+## Hálózati szerver
+
+A program a helyi hálózatnak is kiszolgálhatja a nézeteket. A jobb oldali **Hálózati szerver** kártyán adja meg a portot, a jelszót és a megosztott mappát, majd válassza a **Szerver indítása** gombot.
+
+- A kliensek böngészőből, jelszóval lépnek be (`https://<szerver-ip>:<port>/`). Megnyithatják a mappa nézeteit, és a mappában lévő pontfelhőkből a **szerveren** indíthatnak feldolgozást: tisztítást, ritkítást, nézetkészítést, illetve E57, LAS, LAZ, PTS vagy PLY exportot. A meglévő fájlokat a feldolgozás soha nem írja felül.
+- A szerver külön, felügyelt folyamatként fut: ha leáll, a program újraindítja. Minden feldolgozás saját folyamatban fut.
+- Az ablak bezárásakor a program a tálcára kerül, és a szerver tovább fut. Leállítás: **Leállítás** gomb, vagy a tálcaikon menüjében **Szerver leállítása és kilépés**. Beállítható, hogy a szerver a program indulásakor is elinduljon.
+- **Tűzfal / hálózat…:** a program pontosan megmutatja, milyen bejövő szabályt hoz létre a Windows Defender tűzfalban (név, szűrés, profilok, távoli címek), és a végrehajtandó `netsh` parancsok jóváhagyás előtt átírhatók. Itt állítható a figyelő hálózati kártya is. Csoportházirenddel (GPO/Intune) kezelt gépen a parancsot érdemes az informatikának átadni.
+- **HTTPS…:** a kapcsolat alapértelmezés szerint titkosított (TLS 1.2/1.3); a `http://` címet a szerver átirányítja. Két mód közül lehet választani:
+  - **Saját helyi tanúsítványkiadó** (alapértelmezett): a program létrehoz egy helyi CA-t, amelyet a klienseken egyszer kell telepíteni. A letöltés és az útmutató a `http://<szerver>:<port>/tanusitvany` oldalon érhető el, az ujjlenyomat a HTTPS ablakban ellenőrizhető. A CA csak a szerver nevére, a szerver saját alhálózatára és a helyi gépre adhat ki tanúsítványt. A szervertanúsítvány IP-cím-változáskor vagy lejárat előtt magától megújul.
+  - **Céges tanúsítvány:** PEM tanúsítvány (lánccal) és jelszó nélküli kulcs.
+
+## Adatkezelés és biztonság
+
+- A program és a nézetek **semmilyen adatot nem küldenek az internetre**; a feldolgozás a saját gépen, illetve hálózati üzemben a saját szerveren történik.
+- A szerver jelszava sózott PBKDF2-SHA256 kivonatként tárolódik. A munkamenet-süti HttpOnly, Secure és SameSite=Strict, a kérések eredetét a szerver ellenőrzi, az ismételt hibás belépéseket pedig lassítja.
+- A megosztott mappán kívüli fájlok nem érhetők el, a kérések mérete korlátozott.
+- A tűzfalszabályt rendszergazdai jóváhagyással, ideiglenes fájlok nélkül hozza létre a program.
+- A szerver naplójában IP-címek szerepelnek. Ezek személyes adatnak minősülhetnek, kezelésükért a szerver üzemeltetője felel.
+
+## LGSX-fájlok
+
+LGSX fájlt **csak a Leica saját, licences LGSx SDK-ja tud írni**, ezt a Leica csak partnereinek adja ki. A program ezért LGSX-be nem ment; a javasolt út:
+
+> Mentés **E57**-be → importálás a Cyclone REGISTER 360-ba → publikálás **LGSX**-ként.
+
+Az LGSX beolvasása a független, MIT licencű [PclIO](https://github.com/IOExtend/PclIO) könyvtár javított, beépített példányával történik (`third_party/PclIO`, lásd [PATCHES.md](third_party/PclIO/PATCHES.md)). Ez kísérleti olvasó. Ha egy fájlt nem tud beolvasni, a program kiírja a hibát; ilyenkor a felhőt a Cyclone-ból érdemes E57-be exportálni.
+
+A Leica, a Leica Geosystems és a Cyclone a jogtulajdonosaik védjegyei; itt csak a fájlformátumok megnevezésére szolgálnak. A program nem tartalmaz Leica kódot.
+
+## Fejlesztés
+
+**Követelmények:** Python 3.12, .NET 8 SDK, Inno Setup 6, valamint GitHub CLI (`gh`) a Potree első letöltéséhez.
 
 ```powershell
 .\build.ps1
 ```
 
-Eredmény: `dist\PontfelhoRitkito-Setup-1.8.1.exe`.
+A build lépései:
 
-Felépítés:
+1. Python-környezet (`.venv`) és a függőségek telepítése;
+2. a .NET segédprogramok (LgsxReader, PontfelhoNezo) fordítása, a PotreeConverter és a Potree letöltése a hivatalos kiadásokból;
+3. a nézőoldal összeállítása;
+4. PyInstaller-csomag;
+5. a licencek és közlemények összegyűjtése;
+6. Inno Setup telepítő: `dist\PontfelhoRitkito-Setup-<verzió>.exe`.
 
-- `pontfelho_ritkito/core.py`: beolvasás, sűrűségbecslés, voxeles ritkítás (pontonként az eredeti pont marad, nincs átlagolás), export, STL.
-- `pontfelho_ritkito/gui.py`: PySide6 felület.
-- `lgsx_reader/`: .NET 8 segédprogram (PclIO). Az LGSX blokkokat csoportonként, párhuzamosan dekódolja, kb. 4 GB memóriával. Az LGSX-et egy egyszerű bináris köztes fájlba bontja ki.
-- `viewer_template/index.html`: a Potree nézet oldala.
-- `viewer_server/`: kis .NET helyi webszerver (PontfelhoNezo.exe) a Potree nézethez, Range-kérés támogatással.
-- `installer/PontfelhoRitkito.iss`: Inno Setup telepítő.
+Fejlesztés közben a program `python main.py` paranccsal indítható; a nyelv a `PR_LANG=en` környezeti változóval állítható át.
 
-Önteszt (felület nélkül): `PontfelhoRitkito.exe --selftest <bemenet> <kimeneti mappa>` → `selftest.log`.
+### Felépítés
 
-Harmadik féltől származó összetevők: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+| Útvonal | Tartalom |
+| --- | --- |
+| `pontfelho_ritkito/core.py` | Beolvasás, sűrűségbecslés, tisztítás, ritkítás, export, STL, nézetkészítés |
+| `pontfelho_ritkito/gui.py` | PySide6 felület |
+| `pontfelho_ritkito/server.py`, `tls.py`, `firewall.py` | Hálózati szerver, HTTPS és tanúsítványkezelés, tűzfalbeállítás |
+| `pontfelho_ritkito/i18n.py`, `i18n_en.py` | Fordítás (a kulcs a magyar szöveg) |
+| `pontfelho_ritkito/web/` | A hálózati portál oldalai |
+| `lgsx_reader/` | .NET 8 segédprogram az LGSX/LGS olvasásához (PclIO) |
+| `viewer_server/` | PontfelhoNezo.exe: helyi .NET webszerver a nézethez |
+| `viewer_template/` | A nézőoldal: `index.html`, `ui/` (eszközsor, mérések, térbeli területmérés, fordítás), `video/` |
+| `installer/` | Inno Setup szkript és a licencgyűjtő |
+| `third_party/` | Beépített harmadik féltől származó források és közlemények |
+
+## Licenc
+
+A Pontfelhő Ritkító **zárt forráskódú, díjmentes szoftver**. Magán- és üzleti célra, tetszőleges számú gépen szabadon használható, és változatlan telepítője díjmentesen továbbadható. A pontos feltételek a telepítőben és a telepítési mappában találhatók (`licenses\FELHASZNALASI_FELTETELEK.txt`, angolul `TERMS_OF_USE.txt`). A programmal előállított eredmények a felhasználót illetik.
+
+A harmadik féltől származó összetevőkre a saját licencük vonatkozik: lásd [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) és a telepítési mappa `licenses` almappáját.
+
+Copyright © 2026 HuszarosMark.
+
+---
+
+## English summary
+
+**Point Cloud Thinner** is a Windows application for cleaning, thinning, meshing and viewing laser-scanned point clouds.
+
+- **Input:** Leica LGSX/LGS, E57, LAS/LAZ, PLY, PTS, PTX, PTG, RCS/RCP, PCD, XYZ/TXT/CSV.
+- **Processing:** density measurement, removal of floating points and sparse noise, grid-based thinning that keeps original points.
+- **Output:** E57, LAS 1.4, LAZ, PLY, PTS, XYZ, CSV (mm, for Siemens NX), STL meshes with a guaranteed tolerance, and self-contained browser views (Potree).
+- **Browser view:** point, distance (with horizontal, vertical and slope components), polyline, height, angle, true 3D area (stretched mesh, with horizontal projection), volume and profile measurements; clipping; MP4 fly-through videos up to 4K / 60 fps.
+- **Network server:** password-protected HTTPS portal for the local network, with server-side processing.
+- **Privacy:** no data is sent to the internet.
+- **Language:** full Hungarian and English user interface, chosen in the installer.
+
+The software is proprietary and free of charge for private and commercial use; see `TERMS_OF_USE.txt` in the installation folder. Download the installer from the [Releases](../../releases) page.
