@@ -64,6 +64,7 @@ PY_PACKAGES = {   # terjesztési név → megjelenített név
     "open3d": "Open3D", "numpy": "NumPy", "scipy": "SciPy", "laspy": "laspy", "lazrs": "lazrs",
     "pye57": "pye57 (libE57Format)", "pyfqmr": "pyfqmr", "PySide6": "PySide6", "shiboken6": "Shiboken6",
     "PySide6_Essentials": "PySide6 Essentials", "PySide6_Addons": "PySide6 Addons",
+    "cryptography": "cryptography (HTTPS-tanúsítványok; beépített OpenSSL: Apache-2.0)", "cffi": "cffi",
 }
 SKIP = {"pip", "setuptools", "wheel", "pyinstaller", "pyinstaller-hooks-contrib", "altgraph", "pefile",
         "pywin32-ctypes", "packaging"}
@@ -90,7 +91,8 @@ def main() -> int:
     (OUT / "mp4-muxer").mkdir()
     (OUT / "mp4-muxer" / "LICENSE.txt").write_text(MP4_MUXER_MIT, encoding="utf-8")
     copy(ROOT / "third_party" / "PclIO" / "LICENSE", OUT / "pclio", "LICENSE.txt")
-    dotnet = Path(r"C:\Program Files\dotnet")
+    dotnet = next((d for d in (Path(r"C:\Program Files\dotnet"), Path.home() / ".dotnet")
+                   if (d / "LICENSE.txt").exists()), Path(r"C:\Program Files\dotnet"))
     copy(dotnet / "LICENSE.txt", OUT / "dotnet")
     copy(dotnet / "ThirdPartyNotices.txt", OUT / "dotnet")
     copy(Path(sys.base_prefix) / "LICENSE.txt", OUT / "python")
