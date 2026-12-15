@@ -1,10 +1,10 @@
-# Módosítások az eredeti PclIO-hoz képest
+# Changes compared with the original PclIO
 
-Forrás: https://github.com/IOExtend/PclIO, `ab4781e` commit (2026-12-10), `src/PclIO` mappa. Licenc: MIT (lásd LICENSE).
+Source: https://github.com/IOExtend/PclIO, commit `ab4781e` (2026-12-10), folder `src/PclIO`. Licence: MIT (see LICENSE).
 
-1. **Szöveges fejléc az első pontblokk előtt** (`Formats/Leica/LgsxDocument.cs`, `SkipToBlockMagic`).
-   A Cyclone 2026.1.x által írt LGSX fájlokban az első `APRN` pontblokk előtt egy szöveges fejléc áll
-   (`This archive was created by myVR::mMapArchive ...`). Az eredeti olvasó a blokkot a fejléc helyén kereste,
-   ezért 0 blokk után megállt („the point data ends after 0 blocks”). A javítás legfeljebb 64 KiB-ot előretekerve
-   megkeresi az első `APRN` jelet.
-2. **Build**: csak `net8.0` célplatform, a csomagoláshoz kapcsolódó beállítások nélkül (`../Directory.Build.props`).
+1. **Text header before the first point block** (`Formats/Leica/LgsxDocument.cs`, `SkipToBlockMagic`).
+   In LGSX files written by Cyclone 2026.1.x, a text header precedes the first `APRN` point block
+   (`This archive was created by myVR::mMapArchive ...`). The original reader looked for the block at the position of
+   the header and therefore stopped after 0 blocks ("the point data ends after 0 blocks"). The fix scans ahead by at
+   most 64 KiB to find the first `APRN` marker.
+2. **Build:** `net8.0` target only, without the packaging settings (`../Directory.Build.props`).

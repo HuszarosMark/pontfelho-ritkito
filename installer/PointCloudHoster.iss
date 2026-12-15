@@ -31,8 +31,8 @@ WizardStyle=modern
 DisableProgramGroupPage=yes
 
 [Languages]
-Name: "hungarian"; MessagesFile: "compiler:Languages\Hungarian.isl"; LicenseFile: "..\build\felhasznalasi_feltetelek.txt"; InfoBeforeFile: "..\build\jogi_informaciok.txt"
-Name: "english"; MessagesFile: "compiler:Default.isl"; LicenseFile: "..\build\terms_of_use.txt"; InfoBeforeFile: "..\build\legal_information.txt"
+Name: "hungarian"; MessagesFile: "compiler:Languages\Hungarian.isl"; LicenseFile: "..\build\licenc_es_tajekoztato.txt"; InfoBeforeFile: "..\build\jogi_informaciok.txt"
+Name: "english"; MessagesFile: "compiler:Default.isl"; LicenseFile: "..\build\license_and_notice.txt"; InfoBeforeFile: "..\build\legal_information.txt"
 
 [CustomMessages]
 hungarian.AppName=Point Cloud Hoster
@@ -43,18 +43,18 @@ hungarian.NetworkGroup=Hálózat:
 english.NetworkGroup=Network:
 hungarian.ThirdPartyIcon=harmadik felek összetevői
 english.ThirdPartyIcon=third-party components
-hungarian.TermsIcon=felhasználási feltételek
-english.TermsIcon=terms of use
+hungarian.TermsIcon=licenc
+english.TermsIcon=licence
 
-; a lényeges, a jogszabályoktól eltérő feltételek külön elfogadása (Ptk. 6:78. §)
-hungarian.KeyTermsTitle=Kiemelt feltételek
-english.KeyTermsTitle=Key terms
-hungarian.KeyTermsSub=Ezeket a rendelkezéseket külön el kell fogadnia.
-english.KeyTermsSub=These provisions require your separate acceptance.
-hungarian.KeyTermsText=A Szoftver díjmentes, és „jelenlegi állapotában”, szavatosság és jótállás nélkül áll rendelkezésre (9. pont).%n%nA kiadó a jogszabály által megengedett legteljesebb mértékben kizárja a felelősségét a Szoftver használatából eredő károkért, ideértve az adatvesztést, a hibás mérést és az ezekre alapozott döntéseket (10. pont).%n%nA mérési és feldolgozási eredmények tájékoztató jellegűek. A Szoftver nem hitelesített mérőeszköz; az eredményeket felhasználás előtt független módon ellenőrizni kell (7. és 8. pont).%n%nA hálózati szerver üzemeltetéséért, biztonságáért és a kezelt (személyes) adatokért a Felhasználó felel (8. és 12. pont).%n%nA nem fogyasztó Felhasználó megtéríti a kiadónak a Felhasználó magatartása miatt harmadik személyek által érvényesített igényekből eredő kárát (11. pont).
-english.KeyTermsText=The Software is free of charge and provided "as is", without any warranty or guarantee (section 9).%n%nTo the fullest extent permitted by law, the publisher excludes its liability for damage arising from the use of the Software, including loss of data, incorrect measurements and decisions based on them (section 10).%n%nMeasurement and processing results are for information only. The Software is not a certified measuring instrument; results must be verified independently before use (sections 7 and 8).%n%nThe User is responsible for operating and securing the network server and for the (personal) data handled (sections 8 and 12).%n%nA User who is not a consumer compensates the publisher for damage resulting from third-party claims caused by that User's conduct (section 11).
-hungarian.KeyTermsAccept=A fenti rendelkezéseket megismertem, és kifejezetten elfogadom.
-english.KeyTermsAccept=I have read the above provisions and expressly accept them.
+; a szavatosság és a felelősség kizárásának külön tudomásulvétele (Ptk. 6:78. §); a licencet nem szűkíti
+hungarian.KeyTermsTitle=Fontos tudnivalók
+english.KeyTermsTitle=Important information
+hungarian.KeyTermsSub=A folytatáshoz kérjük, olvassa el és fogadja el.
+english.KeyTermsSub=Please read and accept to continue.
+hungarian.KeyTermsText=A szoftver ingyenes és nyílt forráskódú (MIT licenc), és „jelenlegi állapotában”, szavatosság és jótállás nélkül áll rendelkezésre.%n%nA szerzők a jogszabály által megengedett legteljesebb mértékben kizárják a felelősségüket a szoftver használatából eredő károkért, ideértve az adatvesztést, a hibás mérést és az ezekre alapozott döntéseket.%n%nA mérési és feldolgozási eredmények tájékoztató jellegűek. A szoftver nem hitelesített mérőeszköz; az eredményeket felhasználás előtt független módon ellenőrizni kell.%n%nA hálózati szerver biztonságáért és a kezelt (személyes) adatokért a szoftver használója, illetve a szerver üzemeltetője felel.
+english.KeyTermsText=The software is free and open source (MIT License) and is provided "as is", without any warranty or guarantee.%n%nTo the fullest extent permitted by law, the authors exclude their liability for damage arising from the use of the software, including loss of data, incorrect measurements and decisions based on them.%n%nMeasurement and processing results are for information only. The software is not a certified measuring instrument; results must be verified independently before use.%n%nThe user of the software or the operator of the server is responsible for the security of the network server and for the (personal) data handled.
+hungarian.KeyTermsAccept=A fentieket megismertem, és kifejezetten elfogadom.
+english.KeyTermsAccept=I have read the above and expressly accept it.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -64,8 +64,12 @@ Name: "firewall"; Description: "{cm:FirewallTask}"; GroupDescription: "{cm:Netwo
 Source: "..\dist\PointCloudHoster\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
+Type: files; Name: "{app}\licenses\FELHASZNALASI_FELTETELEK.txt"
+Type: files; Name: "{app}\licenses\TERMS_OF_USE.txt"
 ; 2.0 előtti név (Pontfelhő Ritkító / Point Cloud Thinner): a régi indítófájl és parancsikonok eltávolítása
 Type: files; Name: "{app}\PontfelhoRitkito.exe"
+Type: files; Name: "{autoprograms}\Point Cloud Hoster – felhasználási feltételek.lnk"
+Type: files; Name: "{autoprograms}\Point Cloud Hoster – terms of use.lnk"
 Type: files; Name: "{autoprograms}\Pontfelhő Ritkító.lnk"
 Type: files; Name: "{autoprograms}\Pontfelhő Ritkító – *.lnk"
 Type: files; Name: "{autoprograms}\Point Cloud Thinner.lnk"
@@ -75,9 +79,9 @@ Type: files; Name: "{autodesktop}\Point Cloud Thinner.lnk"
 
 [Icons]
 Name: "{autoprograms}\{cm:AppName} – {cm:ThirdPartyIcon}"; Filename: "{app}\licenses\HARMADIK_FELEK.txt"; Languages: hungarian
-Name: "{autoprograms}\{cm:AppName} – {cm:TermsIcon}"; Filename: "{app}\licenses\FELHASZNALASI_FELTETELEK.txt"; Languages: hungarian
+Name: "{autoprograms}\{cm:AppName} – {cm:TermsIcon}"; Filename: "{app}\licenses\LICENC_ES_TAJEKOZTATO.txt"; Languages: hungarian
 Name: "{autoprograms}\{cm:AppName} – {cm:ThirdPartyIcon}"; Filename: "{app}\licenses\THIRD_PARTY_NOTICES.txt"; Languages: english
-Name: "{autoprograms}\{cm:AppName} – {cm:TermsIcon}"; Filename: "{app}\licenses\TERMS_OF_USE.txt"; Languages: english
+Name: "{autoprograms}\{cm:AppName} – {cm:TermsIcon}"; Filename: "{app}\licenses\LICENSE_AND_NOTICE.txt"; Languages: english
 Name: "{autoprograms}\{cm:AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{cm:AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
@@ -132,7 +136,7 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  // csendes telepítésnél nincs felület; a feltételek bevezetője szerint a telepítés is elfogadás
+  // csendes telepítésnél nincs felület; a licenc és a tájékoztató a licenses mappába kerül
   Result := (PageID = KeyTermsPage.ID) and WizardSilent;
 end;
 

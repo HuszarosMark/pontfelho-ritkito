@@ -931,7 +931,7 @@ def _copy_view_licenses(out: Path) -> None:
     try:
         if (src / "dotnet").is_dir():
             shutil.copytree(src / "dotnet", dst / "dotnet", dirs_exist_ok=True)
-        for name in ("FELHASZNALASI_FELTETELEK.txt", "HARMADIK_FELEK.txt", "TERMS_OF_USE.txt",
+        for name in ("LICENSE.txt", "LICENC_ES_TAJEKOZTATO.txt", "HARMADIK_FELEK.txt", "LICENSE_AND_NOTICE.txt",
                      "THIRD_PARTY_NOTICES.txt"):
             if (src / name).is_file():
                 dst.mkdir(parents=True, exist_ok=True)

@@ -2,218 +2,209 @@
 
 # Point Cloud Hoster
 
-**Windows-program lézerszkennelt pontfelhők tisztítására, ritkítására, háló készítésére, böngészős megtekintésére és helyi hálózati megosztására.**
+**An open-source Windows application for cleaning, thinning, meshing, viewing and sharing laser-scanned point clouds.**
 
-*A program korábbi neve (1.x): Pontfelhő Ritkító / Point Cloud Thinner.*
+Point Cloud Hoster reads large point clouds (Leica LGSX, E57, LAS/LAZ and other common formats), removes noise and thins the cloud to the point spacing you choose. The result can be saved in a standard format, as an STL mesh, or as a self-contained 3D view that opens in a web browser. A built-in HTTPS server can share the views on your local network. All processing happens on your own computer; nothing is sent to the internet.
 
-A program nagy pontfelhőket (elsősorban Leica LGSX, valamint E57, LAS/LAZ és más szabványos formátumok) olvas be, eltávolítja belőlük a zajt, és megadott pontközre ritkítja őket. Az eredményt szabványos formátumba, mérethű STL hálóba vagy önálló, böngészőben megnyitható 3D nézetbe menti. A feldolgozás teljes egészében a saját gépen történik; a program semmilyen adatot nem küld az internetre.
+Free for private and commercial use under the [MIT License](LICENSE).
 
-Díjmentesen használható magánszemélyeknek és cégeknek egyaránt, a [felhasználási feltételek](#licenc) szerint.
+*Versions 1.x were called Pontfelhő Ritkító / Point Cloud Thinner.*
 
-![A program felülete](assets/screenshot.png)
-
----
-
-## Tartalom
-
-- [Főbb funkciók](#főbb-funkciók)
-- [Rendszerkövetelmények](#rendszerkövetelmények)
-- [Telepítés](#telepítés)
-- [Használat](#használat)
-- [Támogatott formátumok](#támogatott-formátumok)
-- [Melyik kimenet mire való](#melyik-kimenet-mire-való)
-- [Böngészős 3D nézet és mérés](#böngészős-3d-nézet-és-mérés)
-- [Hálózati szerver](#hálózati-szerver)
-- [Adatkezelés és biztonság](#adatkezelés-és-biztonság)
-- [LGSX-fájlok](#lgsx-fájlok)
-- [Fejlesztés](#fejlesztés)
-- [Licenc](#licenc)
-- [English summary](#english-summary)
+![The main window](assets/screenshot.png)
 
 ---
 
-## Főbb funkciók
+## Contents
 
-| Terület | Leírás |
+- [Features](#features)
+- [System requirements](#system-requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Supported formats](#supported-formats)
+- [Which output to use](#which-output-to-use)
+- [Browser view and measurements](#browser-view-and-measurements)
+- [Network server](#network-server)
+- [Privacy and security](#privacy-and-security)
+- [LGSX files](#lgsx-files)
+- [Building from source](#building-from-source)
+- [Contributing](#contributing)
+- [Licence and disclaimer](#licence-and-disclaimer)
+
+---
+
+## Features
+
+| Area | Description |
 | --- | --- |
-| **Beolvasás** | LGSX, LGS, E57, LAS/LAZ, PLY, PTS, PTX, PTG, RCS/RCP, PCD, XYZ/TXT/CSV. Színt és intenzitást megtartja, geodéziai koordinátáknál is pontosan. |
-| **Sűrűségmérés** | Az átlagos pontköz (mm) és a felületi sűrűség (pont/m²) automatikus meghatározása. |
-| **Tisztítás** | Lebegő pontok (por, mozgó emberek és tárgyak nyomai) és ritka, zajos területek eltávolítása; visszavonható. |
-| **Ritkítás** | Rácsalapú ritkítás állítható rácsmérettel. Az eredeti pontok maradnak meg, átlagolás nélkül; a program az új pontközt is megméri. |
-| **STL háló** | Háló a megengedett eltérés (mm) megadásával. A program a végén ellenőrzi, hogy a pontok 95%-a a tűrésen belül van-e. |
-| **3D nézet** | Önálló, böngészőben megnyitható nézet (Potree), mérőeszközökkel, metszettel és flyover videókészítéssel. |
-| **Hálózati szerver** | A helyi hálózat gépei böngészőből érik el a nézeteket, és a szerveren indíthatnak feldolgozást. Jelszóval és HTTPS-sel védett. |
-| **Nyelv** | Teljes magyar és angol felület (program, nézet, telepítő); a telepítéskor választott nyelv szerint. |
+| **Import** | LGSX, LGS, E57, LAS/LAZ, PLY, PTS, PTX, PTG, RCS/RCP, PCD, XYZ/TXT/CSV. Colour and intensity are kept, and large geodetic coordinates stay precise. |
+| **Density** | Measures the average point spacing (mm) and the surface density (points/m²). |
+| **Cleaning** | Removes floating points (dust, traces of moving people and objects) and sparse, noisy areas. Can be undone. |
+| **Thinning** | Grid-based thinning with an adjustable grid size. Original points are kept, not averaged, and the new spacing is measured. |
+| **STL mesh** | Creates a mesh for a given tolerance (mm) and then checks whether 95% of the points are within it. |
+| **3D view** | A self-contained browser view (Potree) with measuring tools, clipping, profiles and fly-through video. |
+| **Network server** | Computers on the local network can open views and start processing on the server from a browser, protected by a password and HTTPS. |
+| **Languages** | Complete English and Hungarian user interface. |
 
-## Rendszerkövetelmények
+## System requirements
 
-- Windows 10 vagy 11, 64 bites.
-- Memória: nagyjából 50 bájt pontonként (100 millió pont ≈ 5 GB RAM). Ha a fájl nagyobb a szabad memóriánál, a program figyelmeztet.
-- A 3D nézethez Google Chrome vagy Microsoft Edge; a videókészítéshez is ezek kellenek.
-- Ajánlott dedikált videokártya. A nézet laptopon is a nagy teljesítményű kártyát kéri.
+- Windows 10 or 11, 64-bit.
+- Memory: roughly 50 bytes per point (100 million points ≈ 5 GB of RAM). The program warns you if a file is larger than the free memory.
+- Google Chrome or Microsoft Edge for the 3D view and for recording video.
+- A dedicated graphics card is recommended. On laptops the view also requests the high-performance GPU.
 
-## Telepítés
+## Installation
 
-1. Töltse le a legfrissebb `PointCloudHoster-Setup-x.y.z.exe` telepítőt a [Releases](../../releases) oldalról.
-2. Futtassa, és válassza ki a nyelvet. Ez lesz a program és a nézetek nyelve is.
-3. Rendszergazdai jog nem szükséges. Rendszergazdaként telepítve a telepítő felajánlja a hálózati szerverhez szükséges tűzfalszabályt is.
+1. Download the latest `PointCloudHoster-Setup-x.y.z.exe` from the [Releases](../../releases) page.
+2. Run it and choose a language. This also sets the language of the program and of the views.
+3. Administrator rights are not required. If you install as administrator, the installer also offers to create the firewall rule for the network server.
 
-Frissítéskor a beállítások megmaradnak. Az 1.x változatról (Pontfelhő Ritkító) frissítve a telepítő a régi indítófájlt és parancsikonokat eltávolítja. Mivel az exe neve megváltozott, a hálózati szerver tűzfalszabályát a frissítés után újra létre kell hozni: rendszergazdai telepítésnél a telepítő felajánlja, egyébként a **Tűzfal / hálózat…** ablakban tehető meg.
+The installer is not code-signed, so Windows SmartScreen may show a warning.
 
-## Használat
+**Upgrading from 1.x:** your settings are kept, and the old executable and shortcuts are removed. Because the name of the executable has changed, the firewall rule of the network server has to be created again, either in the installer (as administrator) or in the **Firewall / network…** window.
 
-1. **Tallózás…** – válassza ki a pontfelhőfájlt, majd **Beolvasás és sűrűség mérése**. A program a teljes felhőt olvassa be, és kiírja a pontszámot, a pontközt és a sűrűséget.
-2. **Tisztítás** (nem kötelező, a ritkítás előtt, visszavonható). Két, egymástól független mód; mindkettő az eredeti felhőn dönt:
-   - **Lebegő pontok törlése:** a szerkezethez (fal, padló, plafon) nem kapcsolódó, levegőben lévő pontcsoportokat törli. Állítható a kapcsolódási távolság (alapértelmezés 10 cm) és a legkisebb önálló csoport mérete (alapértelmezés a felhő 0,5%-a).
-   - **Ritka területek törlése:** ahol a helyi sűrűség a felhőre jellemző érték adott százaléka alatt van (alapértelmezés 10%). A szkennertől távoli részek és a vékony elemek (kábel, cső) természetesen ritkábbak, ezért érdemes kis küszöbbel kezdeni.
-3. **Ritkítás:** állítsa be a **Rácsméret** csúszkát (vagy adja meg mm-ben). Elengedéskor a program kiszámolja a megmaradó pontok számát és a ténylegesen elért pontközt.
-   - **Ritkított felhő megnézése:** mentés nélkül megnyitja az eredményt a böngészős nézetben.
-   - **Mentett nézet megnyitása…:** egy korábban mentett nézetmappát nyit meg.
-4. Válassza ki a formátumot és a kimeneti fájlt, majd **Mentés**.
-5. **STL háló** (nem kötelező, külön fül): adja meg a megengedett eltérést mm-ben. A program ebből és a mért pontsűrűségből állítja be a háló részletességét, kiírja a várható időt, a végén pedig a háromszögszámot és a mért eltérést. Kérésre a modellt az origóba tolja, és méterről milliméterre skálázza. Nagy felhőt csempékre bontva dolgoz fel.
+## Usage
 
-> Felület nélküli önteszt: `PointCloudHoster.exe --selftest <bemenet> <kimeneti mappa>` – az eredmény a `selftest.log` fájlba kerül.
+1. **Load:** select a point cloud file and load it. The program reads the whole cloud and shows the number of points, the spacing and the density.
+2. **Clean** (optional, before thinning, can be undone). There are two independent modes, and both work on the original cloud:
+   - **Floating points:** deletes groups of points in the air that are not connected to the structure (walls, floor, ceiling). You can set the connection distance (default 10 cm) and the smallest group to keep (default 0.5% of the cloud).
+   - **Sparse areas:** deletes points where the local density is below a given percentage of the typical density (default 10%). Areas far from the scanner and thin objects such as cables and pipes are naturally sparser, so start with a low threshold.
+3. **Thin:** set the grid size with the slider or type it in mm. The program calculates how many points remain and the spacing actually achieved. You can preview the result in the browser without saving it.
+4. **Save:** choose the format and the output file.
+5. **STL mesh** (optional, separate tab): enter the permitted deviation in mm. The program sets the level of detail from this value and the measured density, estimates the time needed, and finally reports the number of triangles and the measured deviation. It can also move the model to the origin and scale it from metres to millimetres. Large clouds are processed in tiles.
 
-## Támogatott formátumok
+> Self-test without a user interface: `PointCloudHoster.exe --selftest <input> <output folder>`. The result is written to `selftest.log`.
 
-| Formátum | Beolvasás | Mentés | Megjegyzés |
+## Supported formats
+
+| Format | Read | Write | Notes |
 | --- | :---: | :---: | --- |
-| LGSX, LGS (Leica) | ✔ | – | Lásd: [LGSX-fájlok](#lgsx-fájlok) |
-| E57 | ✔ | ✔ | Javasolt csereformátum |
+| LGSX, LGS (Leica) | ✔ | – | Experimental, see [LGSX files](#lgsx-files) |
+| E57 | ✔ | ✔ | Recommended exchange format |
 | LAS 1.4 / LAZ | ✔ | ✔ | |
 | PLY | ✔ | ✔ | |
 | PTS | ✔ | ✔ | |
 | XYZ / TXT | ✔ | ✔ (XYZ) | |
-| CSV | ✔ | ✔ | Mentéskor Siemens NX pontimporthoz, mm-ben |
+| CSV | ✔ | ✔ | Written in mm, for importing points into Siemens NX |
 | PTX, PTG, RCS/RCP, PCD | ✔ | – | |
-| STL | – | ✔ | Háló, a megadott pontossággal |
-| Böngészős nézet (Potree) | ✔ (megnyitás) | ✔ | Önálló, továbbadható mappa |
+| STL | – | ✔ | Mesh |
+| Browser view (Potree) | ✔ (open) | ✔ | Self-contained folder that can be passed on |
 
-## Melyik kimenet mire való
+## Which output to use
 
-| Cél | Kimenet | Teendő |
+| Goal | Output | What to do |
 | --- | --- | --- |
-| **Leica TruView / Cyclone** | E57 → LGSX | A ritkított E57-et importálja a Cyclone REGISTER 360-ba, és onnan publikálja LGSX-ként. |
-| **Siemens NX – felület** | STL | File › Import › STL. Milliméteres parthoz kapcsolja be a m → mm átváltást. |
-| **Siemens NX – pontok** | CSV (mm) | File › Import › Points from File. Minden pont külön objektum lesz, ezért legfeljebb kb. 100 000 pontot használjon. Ha az STL-lel együtt használja, az STL-nél kapcsolja ki az origóba tolást. |
-| **Megtekintés, mérés, megosztás** | Böngészős nézet | A mappában lévő `Megnyitas.bat` (angol telepítésnél `Open view.bat`) indítja; a mappa egyben másolható, vagy feltehető belső webszerverre. |
-| **Bemutató videó** | Böngészős nézet → Videó | Képernyőfelvétel vagy kulcspontokra épülő flyover, H.264 MP4, legfeljebb 4K / 60 fps. |
-| **Egyéb programok** (ReCap, CloudCompare, Cyclone 3DR …) | E57 / LAS / LAZ / PTS | Közvetlenül megnyitható. |
+| **Leica TruView / Cyclone** | E57 → LGSX | Import the thinned E57 into Cyclone REGISTER 360 and publish it from there as LGSX. |
+| **Siemens NX, surface** | STL | File › Import › STL. Turn on the m → mm conversion for a millimetre part. |
+| **Siemens NX, points** | CSV (mm) | File › Import › Points from File. Every point becomes a separate object, so use no more than about 100,000 points. If you combine it with the STL, turn off moving the STL to the origin. |
+| **Viewing, measuring, sharing** | Browser view | Start it with `Open view.bat` (`Megnyitas.bat` if the program runs in Hungarian). The folder can be copied as a whole or placed on an internal web server. |
+| **Presentation video** | Browser view → Video | Screen recording or a key-point fly-through, H.264 MP4, up to 4K / 60 fps. |
+| **Other software** (ReCap, CloudCompare, Cyclone 3DR …) | E57 / LAS / LAZ / PTS | Open the file directly. |
 
-## Böngészős 3D nézet és mérés
+## Browser view and measurements
 
-A nézet egy önálló mappa: a benne lévő kis helyi webszerver csak a saját gépről érhető el (`127.0.0.1`), és a böngészőt külön profillal, a dedikált videokártyát kérve nyitja meg. A programból indított nézetek mindig a telepített program saját nézőjével futnak.
+A view is a self-contained folder. Its small local web server can be reached only from the same computer (`127.0.0.1`), and it opens the browser with a separate profile. Views opened from the program always run with the installed viewer, never with an executable found in the view folder.
 
-### Mérőeszközök
+### Measuring tools
 
-| Eszköz | Eredmény |
+| Tool | Result |
 | --- | --- |
-| **Pont** | X, Y, Z koordináta |
-| **Távolság** | Térbeli távolság, a vízszintes és a magassági összetevő, valamint a dőlés fokban és százalékban |
-| **Vonallánc** | Teljes hossz és szakaszhosszak |
-| **Magasság** | Két pont szintkülönbsége |
-| **Szög** | A szög a középső (csúcs)pontnál, a kiegészítő szög és a szárak hossza |
-| **Terület** | A kijelölt pontok közé kifeszített háló **térbeli** felülete (vízszintes, függőleges és ferde felületen egyaránt), alatta a vízszintes vetület. Ha a pontok nem esnek egy síkba, a program jelzi a síktól való legnagyobb eltérést. |
-| **Térfogat** | Mérődoboz térfogata és méretei |
-| **Magassági metszet** | Metszet tetszőleges vonal mentén, külön ablakban |
+| **Point** | X, Y and Z coordinates |
+| **Distance** | 3D distance, its horizontal and vertical components, and the slope in degrees and percent |
+| **Polyline** | Total length and segment lengths |
+| **Height** | Height difference between two points |
+| **Angle** | Angle at the middle point (the vertex), the supplementary angle and the length of the sides |
+| **Area** | **3D** surface of a net stretched between the selected points, on horizontal, vertical and inclined surfaces, plus its horizontal projection. If the points are not in one plane, the largest deviation from the plane is also shown. |
+| **Volume** | Volume and dimensions of a measuring box |
+| **Height profile** | Section along any line, in a separate window |
 
-A **Mérések** panel az összes mérés értékét mutatja; egy kattintással vágólapra másolhatók vagy törölhetők. A felvétel közben lépésenkénti útmutató segít, és az **Esc** billentyű megszakítja a mérést.
+The **Measurements** panel lists every value and lets you copy or delete it with one click. Step-by-step hints guide you while measuring, and **Esc** cancels the measurement.
 
-**A területmérésről:** sík felületen, bármilyen dőlésben, az eredmény a kijelölt sokszög pontos területe. Görbült felületen (például íves falon vagy két fal találkozásán) a program a pontokra egy rugalmas, kifeszített hálót illeszt, és annak a felületét adja meg; a háló áttetszően látszik a nézetben. Sarok körbemérésekor a háló a sarkot átfeszíti, ezért két falat pontosabb külön-külön mérni.
+**About area measurement:** on a flat surface, at any inclination, the result is the exact area of the selected polygon. On a curved surface the program stretches an elastic net over the points and reports the area of that net, which is drawn semi-transparently in the view. If you measure around a corner, the net cuts across it, so measure the two walls separately.
 
-### További eszközök
+### Other tools
 
-- **Vágás:** vágódoboz és vágósokszög, a vágás módjának választásával.
-- **Navigáció:** körbeforgatás, repülés, mozgatás, teljes kiterjedés, nézetirányok, perspektivikus vagy ortografikus vetítés; a repülési sebesség az eszközsorban vagy a + és − billentyűvel állítható.
-- **Megjelenítés:** pontkeret, pontméret, közeli vágás, színezés (valós szín, intenzitás, magasság, egyszínű), háttér, mélységárnyékolás, látószög, pontminőség.
-- **Videó:** képernyőfelvétel vagy flyover kulcspontokkal, képkockánként renderelve. Natív felbontás vagy Full HD / QHD / 4K, 30 / 60 fps, 25–160 Mbps. Ha a hardveres kódoló leáll, a program automatikusan szoftveres kódolással folytatja.
+- **Clipping:** box and polygon, with selectable clipping modes.
+- **Navigation:** orbit, fly, pan, zoom to extent, standard views, perspective or orthographic projection. The flying speed can be set on the toolbar or with the + and − keys.
+- **Display:** point budget, point size, near clipping, colouring (RGB, intensity, height, single colour), background, eye-dome lighting, field of view and point quality.
+- **Video:** screen recording or a key-point fly-through rendered frame by frame. Native resolution, Full HD, QHD or 4K, 30 or 60 fps, 25–160 Mbps. If the hardware encoder fails, the program continues with software encoding.
 
-## Hálózati szerver
+## Network server
 
-A program a helyi hálózatnak is kiszolgálhatja a nézeteket. A jobb oldali **Hálózati szerver** kártyán adja meg a portot, a jelszót és a megosztott mappát, majd válassza a **Szerver indítása** gombot.
+The program can serve views to the local network. Set the port, the password and the shared folder on the network server card, then start the server.
 
-- A kliensek böngészőből, jelszóval lépnek be (`https://<szerver-ip>:<port>/`). Megnyithatják a mappa nézeteit, és a mappában lévő pontfelhőkből a **szerveren** indíthatnak feldolgozást: tisztítást, ritkítást, nézetkészítést, illetve E57, LAS, LAZ, PTS vagy PLY exportot. A meglévő fájlokat a feldolgozás soha nem írja felül.
-- A szerver külön, felügyelt folyamatként fut: ha leáll, a program újraindítja. Minden feldolgozás saját folyamatban fut.
-- Az ablak bezárásakor a program a tálcára kerül, és a szerver tovább fut. Leállítás: **Leállítás** gomb, vagy a tálcaikon menüjében **Szerver leállítása és kilépés**. Beállítható, hogy a szerver a program indulásakor is elinduljon.
-- **Tűzfal / hálózat…:** a program pontosan megmutatja, milyen bejövő szabályt hoz létre a Windows Defender tűzfalban (név, szűrés, profilok, távoli címek), és a végrehajtandó `netsh` parancsok jóváhagyás előtt átírhatók. Itt állítható a figyelő hálózati kártya is. Csoportházirenddel (GPO/Intune) kezelt gépen a parancsot érdemes az informatikának átadni.
-- **HTTPS…:** a kapcsolat alapértelmezés szerint titkosított (TLS 1.2/1.3); a `http://` címet a szerver átirányítja. Két mód közül lehet választani:
-  - **Saját helyi tanúsítványkiadó** (alapértelmezett): a program létrehoz egy helyi CA-t, amelyet a klienseken egyszer kell telepíteni. A letöltés és az útmutató a `http://<szerver>:<port>/tanusitvany` oldalon érhető el, az ujjlenyomat a HTTPS ablakban ellenőrizhető. A CA csak a szerver nevére, a szerver saját alhálózatára és a helyi gépre adhat ki tanúsítványt. A szervertanúsítvány IP-cím-változáskor vagy lejárat előtt magától megújul.
-  - **Céges tanúsítvány:** PEM tanúsítvány (lánccal) és jelszó nélküli kulcs.
+- Clients sign in with the password in a browser (`https://<server-ip>:<port>/`). They can open the views in the folder and start processing of the point clouds **on the server**: cleaning, thinning, creating views, and export to E57, LAS, LAZ, PTS or PLY. Processing never overwrites existing files.
+- The server runs as a separate, supervised process and is restarted if it stops. Every job runs in its own process.
+- When you close the window, the program moves to the notification area and the server keeps running. Stop it with the stop button or from the menu of the tray icon. The server can also start automatically with the program.
+- **Firewall / network…** shows exactly which inbound rule will be created in Windows Defender Firewall, and you can edit the `netsh` commands before approving them. You can also choose the network interface to listen on. On computers managed by group policy (GPO/Intune), pass the commands on to your IT department.
+- **HTTPS…** connections are encrypted by default (TLS 1.2/1.3), and `http://` addresses are redirected. There are two modes:
+  - **Local certificate authority** (default): the program creates a local CA that has to be installed once on each client. The download and instructions are at `http://<server>:<port>/tanusitvany`, and the fingerprint can be checked in the HTTPS window. The CA can issue certificates only for the server's name, its own subnet and the local computer. The server certificate is renewed automatically when the IP address changes or before it expires.
+  - **Company certificate:** a PEM certificate (with its chain) and a key without a password.
 
-## Adatkezelés és biztonság
+The server is designed for a closed, trusted local network. **Do not expose it directly to the internet.**
 
-- A program és a nézetek **semmilyen adatot nem küldenek az internetre**; a feldolgozás a saját gépen, illetve hálózati üzemben a saját szerveren történik.
-- A szerver jelszava sózott PBKDF2-SHA256 kivonatként tárolódik. A munkamenet-süti HttpOnly, Secure és SameSite=Strict, a kérések eredetét a szerver ellenőrzi, az ismételt hibás belépéseket pedig lassítja.
-- A megosztott mappán kívüli fájlok nem érhetők el, a kérések mérete korlátozott.
-- A tűzfalszabályt rendszergazdai jóváhagyással, ideiglenes fájlok nélkül hozza létre a program.
-- A szerver naplójában IP-címek szerepelnek. Ezek személyes adatnak minősülhetnek, kezelésükért a szerver üzemeltetője felel.
+## Privacy and security
 
-## LGSX-fájlok
+- The program and the views **send no data to the internet**.
+- The server password is stored as a salted PBKDF2-SHA256 hash. Session cookies are HttpOnly, Secure and SameSite=Strict, the origin of requests is checked, and repeated failed sign-ins are slowed down.
+- Files outside the shared folder cannot be accessed, and the size of requests is limited.
+- The server log contains IP addresses. These can be personal data, and the operator of the server is responsible for handling them.
 
-LGSX fájlt **csak a Leica saját, licences LGSx SDK-ja tud írni**, ezt a Leica csak partnereinek adja ki. A program ezért LGSX-be nem ment; a javasolt út:
+If you find a security problem, please do not include exploit details in a public issue. Open an issue that only asks for a contact, and the details can be agreed on from there.
 
-> Mentés **E57**-be → importálás a Cyclone REGISTER 360-ba → publikálás **LGSX**-ként.
+## LGSX files
 
-Az LGSX beolvasása a független, MIT licencű [PclIO](https://github.com/IOExtend/PclIO) könyvtár javított, beépített példányával történik (`third_party/PclIO`, lásd [PATCHES.md](third_party/PclIO/PATCHES.md)). Ez kísérleti olvasó. Ha egy fájlt nem tud beolvasni, a program kiírja a hibát; ilyenkor a felhőt a Cyclone-ból érdemes E57-be exportálni.
+**LGSX files can be written only with Leica's own licensed LGSx SDK**, which is available only to Leica's partners. The program therefore does not save LGSX. The recommended route is:
 
-A Leica, a Leica Geosystems és a Cyclone a jogtulajdonosaik védjegyei; itt csak a fájlformátumok megnevezésére szolgálnak. A program nem tartalmaz Leica kódot.
+> Save as **E57** → import into Cyclone REGISTER 360 → publish as **LGSX**.
 
-## Fejlesztés
+LGSX is read with a patched, bundled copy of the independent, MIT-licensed [PclIO](https://github.com/IOExtend/PclIO) library (`third_party/PclIO`, see [PATCHES.md](third_party/PclIO/PATCHES.md)). This reader is experimental. If a file cannot be read, the program shows the error; in that case export the cloud from Cyclone as E57.
 
-**Követelmények:** Python 3.12, .NET 8 SDK, Inno Setup 6, valamint GitHub CLI (`gh`) a Potree első letöltéséhez.
+## Building from source
+
+**Requirements:** Python 3.12, .NET 8 SDK, Inno Setup 6, and the GitHub CLI (`gh`), which downloads Potree on the first build.
 
 ```powershell
 .\build.ps1
 ```
 
-A build lépései:
+The build script:
 
-1. Python-környezet (`.venv`) és a függőségek telepítése;
-2. a .NET segédprogramok (LgsxReader, PontfelhoNezo) fordítása, a PotreeConverter és a Potree letöltése a hivatalos kiadásokból;
-3. a nézőoldal összeállítása;
-4. PyInstaller-csomag;
-5. a licencek és közlemények összegyűjtése;
-6. Inno Setup telepítő: `dist\PointCloudHoster-Setup-<verzió>.exe`.
+1. creates the Python environment (`.venv`) and installs the dependencies;
+2. compiles the .NET helpers (LgsxReader, PontfelhoNezo) and downloads PotreeConverter and Potree from their official releases;
+3. assembles the viewer page;
+4. creates the PyInstaller package;
+5. collects the licences and notices;
+6. creates the installer: `dist\PointCloudHoster-Setup-<version>.exe`.
 
-Fejlesztés közben a program `python main.py` paranccsal indítható; a nyelv a `PR_LANG=en` környezeti változóval állítható át.
+During development, start the program with `python main.py`. The default language is Hungarian; set the environment variable `PR_LANG=en` for English.
 
-### Felépítés
+### Project structure
 
-| Útvonal | Tartalom |
+| Path | Contents |
 | --- | --- |
-| `pontfelho_ritkito/core.py` | Beolvasás, sűrűségbecslés, tisztítás, ritkítás, export, STL, nézetkészítés |
-| `pontfelho_ritkito/gui.py` | PySide6 felület |
-| `pontfelho_ritkito/server.py`, `tls.py`, `firewall.py` | Hálózati szerver, HTTPS és tanúsítványkezelés, tűzfalbeállítás |
-| `pontfelho_ritkito/i18n.py`, `i18n_en.py` | Fordítás (a kulcs a magyar szöveg) |
-| `pontfelho_ritkito/web/` | A hálózati portál oldalai |
-| `lgsx_reader/` | .NET 8 segédprogram az LGSX/LGS olvasásához (PclIO) |
-| `viewer_server/` | PontfelhoNezo.exe: helyi .NET webszerver a nézethez |
-| `viewer_template/` | A nézőoldal: `index.html`, `ui/` (eszközsor, mérések, térbeli területmérés, fordítás), `video/` |
-| `installer/` | Inno Setup szkript és a licencgyűjtő |
-| `third_party/` | Beépített harmadik féltől származó források és közlemények |
+| `pontfelho_ritkito/core.py` | Import, density estimation, cleaning, thinning, export, STL, creating views |
+| `pontfelho_ritkito/gui.py` | PySide6 user interface |
+| `pontfelho_ritkito/server.py`, `tls.py`, `firewall.py` | Network server, HTTPS and certificates, firewall setup |
+| `pontfelho_ritkito/i18n.py`, `i18n_en.py` | Translation (the Hungarian text is the key) |
+| `pontfelho_ritkito/web/` | Pages of the network portal |
+| `lgsx_reader/` | .NET 8 helper that reads LGSX/LGS (PclIO) |
+| `viewer_server/` | PontfelhoNezo.exe, the local .NET web server of the view |
+| `viewer_template/` | The viewer page: `index.html`, `ui/` (toolbar, measurements, 3D area, translation), `video/` |
+| `installer/` | Inno Setup script and licence collector |
+| `third_party/` | Bundled third-party sources and notices |
 
-## Licenc
+The project started in Hungarian, so the code comments and some internal names (such as the `pontfelho_ritkito` package) are Hungarian.
 
-A Point Cloud Hoster **zárt forráskódú, díjmentes szoftver**. Magán- és üzleti célra, tetszőleges számú gépen szabadon használható, és változatlan telepítője díjmentesen továbbadható. A pontos feltételek a telepítőben és a telepítési mappában találhatók (`licenses\FELHASZNALASI_FELTETELEK.txt`, angolul `TERMS_OF_USE.txt`). A programmal előállított eredmények a felhasználót illetik.
+## Contributing
 
-**Felelősség:** a program „jelenlegi állapotában”, szavatosság és jótállás nélkül áll rendelkezésre, és a kiadó a jogszabály által megengedett legteljesebb mértékben kizárja a használatából eredő károkért való felelősségét. A program nem hitelesített mérőeszköz: a mérési és feldolgozási eredmények tájékoztató jellegűek, felhasználás előtt független módon ellenőrizni kell őket.
+Bug reports and pull requests are welcome. Please describe the input format, the steps and the error message in issues, and **do not upload confidential scans**. New user-interface texts need both a Hungarian and an English version. Contributions are accepted under the MIT License.
 
-A harmadik féltől származó összetevőkre a saját licencük vonatkozik: lásd [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) és a telepítési mappa `licenses` almappáját.
+## Licence and disclaimer
 
-Copyright © 2026 HuszarosMark.
+Point Cloud Hoster is released under the [MIT License](LICENSE). Copyright © 2026 HuszarosMark.
 
----
+Third-party components are subject to their own licences; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the `licenses` subfolder of the installation folder.
 
-## English summary
+The software is provided "as is", without warranty of any kind, and to the fullest extent permitted by law the authors accept no liability for its use. It is **not a certified measuring instrument**: measurement and processing results are for information only and must be verified independently before they are relied upon.
 
-**Point Cloud Hoster** is a Windows application for cleaning, thinning, meshing and viewing laser-scanned point clouds.
-
-- **Input:** Leica LGSX/LGS, E57, LAS/LAZ, PLY, PTS, PTX, PTG, RCS/RCP, PCD, XYZ/TXT/CSV.
-- **Processing:** density measurement, removal of floating points and sparse noise, grid-based thinning that keeps original points.
-- **Output:** E57, LAS 1.4, LAZ, PLY, PTS, XYZ, CSV (mm, for Siemens NX), STL meshes with a configurable target tolerance, and self-contained browser views (Potree).
-- **Browser view:** point, distance (with horizontal, vertical and slope components), polyline, height, angle, true 3D area (stretched mesh, with horizontal projection), volume and profile measurements; clipping; MP4 fly-through videos up to 4K / 60 fps.
-- **Network server:** password-protected HTTPS portal for the local network, with server-side processing.
-- **Privacy:** no data is sent to the internet.
-- **Language:** full Hungarian and English user interface, chosen in the installer.
-
-The software is proprietary and free of charge for private and commercial use; see `TERMS_OF_USE.txt` in the installation folder. It is provided "as is", without warranty; to the fullest extent permitted by law the publisher excludes liability for its use. Measurements are for information only and must be verified independently. Download the installer from the [Releases](../../releases) page.
+Leica, Cyclone and TruView are trademarks of Leica Geosystems AG; Siemens and NX are trademarks of Siemens AG or their affiliates. The names are used only to identify file formats and compatibility. This project is not affiliated with these companies and contains no Leica code.
