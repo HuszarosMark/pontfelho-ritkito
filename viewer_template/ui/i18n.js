@@ -1,4 +1,4 @@
-/* Pontfelhő Ritkító – a nézőoldal fordítása.
+/* Point Cloud Hoster – a nézőoldal fordítása.
    A kulcs a magyar eredeti szöveg; angolul a szótárból jön a fordítás, ha nincs benne, marad a magyar.
    T("szöveg {0}", x) – helyőrzőkkel; "kulcs|környezet" – azonos magyar szó más jelentésben.
    A statikus HTML-feliratokat (szöveg, title, data-tip, placeholder) a DOM-bejáró cseréli. */

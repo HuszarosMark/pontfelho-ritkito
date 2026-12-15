@@ -53,7 +53,7 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=ut
 # ---------------------------------------------------------------------------- beállítások
 def config_dir() -> Path:
     base = os.environ.get("APPDATA") or str(Path.home())
-    d = Path(base) / "PontfelhoRitkito"
+    d = Path(base) / "PontfelhoRitkito"   # a program korábbi neve: a meglévő beállítások miatt marad
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -70,13 +70,17 @@ def log_path() -> Path:
     return config_dir() / "szerver.log"
 
 
+FW_NAME = "Point Cloud Hoster szerver"
+FW_NAME_OLD = "Pontfelho Ritkito szerver"   # 2.0 előtti szabálynév
+
+
 def default_config() -> dict:
     return {"port": DEFAULT_PORT, "pw_salt": "", "pw_hash": "", "library": "", "autostart": True,
             "allow_download": False, "bind": "0.0.0.0",
             # HTTPS: "auto" = saját helyi CA + szervertanúsítvány, "own" = megadott PEM fájlok (tls.py)
             "https": True, "tls_mode": "auto", "tls_cert": "", "tls_key": "",
             # tűzfal-szabály (a felület Tűzfal ablaka állítja)
-            "fw_name": "Pontfelho Ritkito szerver", "fw_mode": "program_port", "fw_profiles": ["domain", "private"],
+            "fw_name": FW_NAME, "fw_mode": "program_port", "fw_profiles": ["domain", "private"],
             "fw_remoteip": "LocalSubnet", "fw_localip": "any"}
 
 
@@ -86,6 +90,8 @@ def load_config(path: Path | None = None) -> dict:
         cfg.update(json.loads((path or config_path()).read_text(encoding="utf-8")))
     except (OSError, ValueError):
         pass
+    if cfg.get("fw_name") == FW_NAME_OLD:
+        cfg["fw_name"] = FW_NAME
     return cfg
 
 
@@ -515,7 +521,7 @@ class App:
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "PontfelhoRitkito"
+    server_version = "PointCloudHoster"
     sys_version = ""
     timeout = 120
     app: App = None  # type: ignore[assignment]
@@ -785,7 +791,7 @@ def cert_page(cfg: dict, path: str) -> tuple[bytes, str, dict] | None:
     if path == "/ca.crt":
         host = re.sub(r"[^A-Za-z0-9_-]", "_", socket.gethostname())
         return ca.read_bytes(), "application/x-x509-ca-cert", {
-            "Content-Disposition": f'attachment; filename="PontfelhoRitkito-CA-{host}.crt"'}
+            "Content-Disposition": f'attachment; filename="PointCloudHoster-CA-{host}.crt"'}
     html = _page("tanusitvany.html").decode("utf-8")
     html = html.replace("{{FP}}", tls.fingerprint(ca)).replace("{{HOST}}", socket.gethostname())
     return html.encode("utf-8"), "text/html; charset=utf-8", {}

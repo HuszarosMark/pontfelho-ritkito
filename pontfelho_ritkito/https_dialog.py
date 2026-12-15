@@ -154,7 +154,7 @@ class HttpsDialog(QDialog):
         self._refresh()
 
     def _save_ca(self):
-        name = f"PontfelhoRitkito-CA-{socket.gethostname()}.crt"
+        name = f"PointCloudHoster-CA-{socket.gethostname()}.crt"
         f, _ = QFileDialog.getSaveFileName(self, tr("CA mentése (az informatikának / a kliensekre)"), name,
                                            tr("Tanúsítvány (*.crt)"))
         if f:

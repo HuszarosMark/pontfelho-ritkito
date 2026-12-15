@@ -8,7 +8,7 @@ using System.Text;
 
 internal static class Program
 {
-    // a program nyelve (a Pontfelhő Ritkító adja át: PR_LANG=hu|en)
+    // a program nyelve (a Point Cloud Hoster adja át: PR_LANG=hu|en)
     private static bool En = Environment.GetEnvironmentVariable("PR_LANG") == "en";
     private static string L(string hu, string en) => En ? en : hu;
 

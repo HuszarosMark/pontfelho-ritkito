@@ -1,4 +1,4 @@
-// Pontfelhő Ritkító – saját nézőfelület a megjelenítő motor fölött:
+// Point Cloud Hoster – saját nézőfelület a megjelenítő motor fölött:
 // eszközsor (mérés, vágás, navigáció, nézetek), mérések listája, kép- és navigációs beállítások.
 "use strict";
 const PontfelhoUI = (() => {

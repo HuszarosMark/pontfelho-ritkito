@@ -3,7 +3,7 @@ import sys
 
 
 def selftest(src: str, outdir: str) -> None:
-    """Rejtett önteszt: PontfelhoRitkito.exe --selftest <bemenet> <kimeneti mappa>"""
+    """Rejtett önteszt: PointCloudHoster.exe --selftest <bemenet> <kimeneti mappa>"""
     import os
     import traceback
     from pontfelho_ritkito import core

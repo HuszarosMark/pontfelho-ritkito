@@ -1,4 +1,4 @@
-﻿// LgsxReader - kis segédprogram a Pontfelhő Ritkítóhoz.
+﻿// LgsxReader - kis segédprogram a Point Cloud Hosterhez.
 // A PclIO (MIT) könyvtárral olvas LGSX / LGS (és más) pontfelhőket,
 // és egy egyszerű bináris fájlba írja a pontokat, amit a Python felület beolvas.
 //
@@ -17,7 +17,7 @@ using PclIO;
 
 internal static class Program
 {
-    // a program nyelve (a Pontfelhő Ritkító adja át: PR_LANG=hu|en)
+    // a program nyelve (a Point Cloud Hoster adja át: PR_LANG=hu|en)
     private static bool En = Environment.GetEnvironmentVariable("PR_LANG") == "en";
     private static string L(string hu, string en) => En ? en : hu;
 

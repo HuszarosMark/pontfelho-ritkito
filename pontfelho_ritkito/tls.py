@@ -114,8 +114,8 @@ def _make_ca(d: Path, bind: str = "0.0.0.0"):
 
     key = ec.generate_private_key(ec.SECP256R1())
     host = socket.gethostname() or "szerver"
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"Pontfelho Ritkito helyi CA ({host})"),
-                      x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Pontfelho Ritkito")])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"Point Cloud Hoster helyi CA ({host})"),
+                      x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Point Cloud Hoster")])
     permitted = [x509.IPAddress(n) for n in ca_permitted_nets(server_ips(bind))]
     permitted += [x509.DNSName(n) for n in host_names()]
     ski = x509.SubjectKeyIdentifier.from_public_key(key.public_key())

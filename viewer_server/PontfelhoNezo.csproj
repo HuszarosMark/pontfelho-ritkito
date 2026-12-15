@@ -6,6 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
     <AssemblyName>PontfelhoNezo</AssemblyName>
+    <Product>Point Cloud Hoster</Product>
+    <AssemblyTitle>Point Cloud Hoster – viewer</AssemblyTitle>
+    <Company>HuszarosMark</Company>
+    <Copyright>Copyright © 2026 HuszarosMark</Copyright>
     <ApplicationIcon>..\assets\icon.ico</ApplicationIcon>
   </PropertyGroup>
 </Project>

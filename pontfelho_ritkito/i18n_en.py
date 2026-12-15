@@ -6,8 +6,8 @@ EN = {
         "scan positions are not transferred; the points are in the file's common (registered) coordinate system.",
     "a fájlban {0} szkennerállás van; a pontok egy közös felhőként töltődnek be (ritkításhoz és exporthoz ez nem gond).":
         "the file contains {0} scanner setups; the points are loaded as one combined cloud (this is fine for thinning and export).",
-    "Pontfelhő Ritkító": "Point Cloud Thinner",
-    "Pontfelhő Ritkító {0}": "Point Cloud Thinner {0}",
+    "Point Cloud Hoster": "Point Cloud Hoster",
+    "Point Cloud Hoster {0}": "Point Cloud Hoster {0}",
     "Pontfelhő-feldolgozás, webes nézet és STL háló": "Point cloud processing, web viewer and STL mesh",
     "Forrás": "Source",
     "Tallózás…": "Browse…",
@@ -158,7 +158,7 @@ EN = {
     "Hálózati szerver: újraindítás…": "Network server: restarting…",
     "Hálózati szerver: ismételt leállás, automatikus újraindítás felfüggesztve. Napló: ":
         "Network server: repeated failures, automatic restart suspended. Log: ",
-    "Pontfelhő Ritkító – szerver fut ({0}-as port)": "Point Cloud Thinner – server running (port {0})",
+    "Point Cloud Hoster – szerver fut ({0}-as port)": "Point Cloud Hoster – server running (port {0})",
     "<gépnév>": "<computer name>",
 
     # ---------------------------------------------------------------- tűzfal ablak
@@ -306,7 +306,7 @@ EN = {
     "STL írása…": "Writing STL…",
     "Hiányzó programösszetevő: nézet-konverter.": "Missing program component: view converter.",
     "Nézőoldal másolása…": "Copying viewer page…",
-    "Pontfelhő Ritkító – Potree nézet\n": "Point Cloud Thinner – Potree view\n",
+    "Point Cloud Hoster – Potree nézet\n": "Point Cloud Hoster – Potree view\n",
     "A fájlból egyetlen pontot sem sikerült beolvasni.": "No points could be read from the file.",
     "A fájlból egyetlen pontot sem sikerült beolvasni.\n": "No points could be read from the file.\n",
     "Pontok átvétele…": "Transferring points…",

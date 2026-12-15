@@ -1,4 +1,4 @@
-"""Pontfelhő Ritkító – egyszerű grafikus felület."""
+"""Point Cloud Hoster – egyszerű grafikus felület."""
 from __future__ import annotations
 
 import math
@@ -113,7 +113,7 @@ class Worker(QObject):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(tr('Pontfelhő Ritkító {0}').format(__version__))
+        self.setWindowTitle(tr('Point Cloud Hoster {0}').format(__version__))
         self.resize(1180, 800)
         self.cloud: core.PointCloud | None = None
         self.cloud_raw: core.PointCloud | None = None   # tisztítás előtti felhő (visszaállításhoz)
@@ -205,7 +205,7 @@ class MainWindow(QMainWindow):
         hdr.addWidget(logo)
         tbox = QVBoxLayout()
         tbox.setSpacing(0)
-        t = QLabel(tr("Pontfelhő Ritkító"))
+        t = QLabel(tr("Point Cloud Hoster"))
         t.setObjectName("appTitle")
         sub = QLabel(tr("Pontfelhő-feldolgozás, webes nézet és STL háló"))
         sub.setObjectName("muted")
@@ -870,7 +870,7 @@ class MainWindow(QMainWindow):
             self.hide()
             if not getattr(self, "_tray_told", False):
                 self._tray_told = True
-                self._tray.showMessage(tr("Pontfelhő Ritkító"), tr("A hálózati szerver fut."),
+                self._tray.showMessage(tr("Point Cloud Hoster"), tr("A hálózati szerver fut."),
                                        QSystemTrayIcon.Information, 4000)
             return
         if self._srv_want:
@@ -1008,7 +1008,7 @@ class MainWindow(QMainWindow):
         self.srv_timer.start(2000)
         if QSystemTrayIcon.isSystemTrayAvailable():
             self._tray = QSystemTrayIcon(self.windowIcon(), self)
-            self._tray.setToolTip(tr("Pontfelhő Ritkító"))
+            self._tray.setToolTip(tr("Point Cloud Hoster"))
             m = QMenu()
             m.addAction(tr("Megnyitás"), self._show_from_tray)
             m.addSeparator()
@@ -1138,7 +1138,7 @@ class MainWindow(QMainWindow):
             self.b_srv_start.setText(tr("Alkalmazás"))
             self.b_srv_stop.setEnabled(True)
             if self._tray is not None:
-                self._tray.setToolTip(tr('Pontfelhő Ritkító – szerver fut ({0}-as port)').format(port))
+                self._tray.setToolTip(tr('Point Cloud Hoster – szerver fut ({0}-as port)').format(port))
                 self._tray.show()
         else:
             txt = tr("indul…") if self._srv_want else tr("leállítva")

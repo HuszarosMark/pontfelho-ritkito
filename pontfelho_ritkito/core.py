@@ -901,7 +901,8 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
     if LANG == "en":   # a sablon magyar; a többi feliratot a nézőoldal ui/i18n.js-e fordítja
         for a, b in (('<html lang="hu">', '<html lang="en">'),
                      ("– Pontfelhő nézet</title>", "– Point cloud view</title>"),
-                     ("{{POINTS}} pont · Pontfelhő Ritkító", "{{POINTS}} points · Point Cloud Thinner"),
+                     ("{{POINTS}} pont · Point Cloud Hoster · a mérések tájékoztató jellegűek",
+                      "{{POINTS}} points · Point Cloud Hoster · measurements are for information only"),
                      ("A nézet nem indult el.<br>Indítás: <b>Megnyitas.bat</b>",
                       f"The view did not start.<br>Start it with: <b>{bat}</b>")):
             html = html.replace(a, b)
@@ -911,7 +912,7 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
     (out / "ui").mkdir(exist_ok=True)
     (out / "ui" / "lang.js").write_text(f'window.PR_LANG = "{LANG}";\n', encoding="utf-8")
     (out / bat).write_text('@echo off\r\nstart "" "%~dp0PontfelhoNezo.exe"\r\n', encoding="ascii")
-    (out / POTREE_MARKER).write_text(tr("Pontfelhő Ritkító – Potree nézet\n"), encoding="utf-8")
+    (out / POTREE_MARKER).write_text(tr("Point Cloud Hoster – Potree nézet\n"), encoding="utf-8")
     p(1.0, tr('Potree nézet kész: {0}').format(out))
     return out
 
@@ -922,7 +923,7 @@ def _copy_view_licenses(out: Path) -> None:
     a JavaScript-könyvtárak licencei már a libs mappában vannak)."""
     import shutil
     exe_dir = Path(sys.executable).parent if getattr(sys, "frozen", False) \
-        else Path(__file__).resolve().parent.parent / "dist" / "PontfelhoRitkito"
+        else Path(__file__).resolve().parent.parent / "dist" / "PointCloudHoster"
     src = exe_dir / "licenses"
     if not src.is_dir():
         return

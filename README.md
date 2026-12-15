@@ -1,6 +1,10 @@
-# Pontfelhő Ritkító
+<img src="assets/icon.png" width="96" alt="">
 
-**Windows-program lézerszkennelt pontfelhők tisztítására, ritkítására, háló készítésére és böngészős megtekintésére.**
+# Point Cloud Hoster
+
+**Windows-program lézerszkennelt pontfelhők tisztítására, ritkítására, háló készítésére, böngészős megtekintésére és helyi hálózati megosztására.**
+
+*A program korábbi neve (1.x): Pontfelhő Ritkító / Point Cloud Thinner.*
 
 A program nagy pontfelhőket (elsősorban Leica LGSX, valamint E57, LAS/LAZ és más szabványos formátumok) olvas be, eltávolítja belőlük a zajt, és megadott pontközre ritkítja őket. Az eredményt szabványos formátumba, mérethű STL hálóba vagy önálló, böngészőben megnyitható 3D nézetbe menti. A feldolgozás teljes egészében a saját gépen történik; a program semmilyen adatot nem küld az internetre.
 
@@ -50,11 +54,11 @@ Díjmentesen használható magánszemélyeknek és cégeknek egyaránt, a [felha
 
 ## Telepítés
 
-1. Töltse le a legfrissebb `PontfelhoRitkito-Setup-x.y.z.exe` telepítőt a [Releases](../../releases) oldalról.
+1. Töltse le a legfrissebb `PointCloudHoster-Setup-x.y.z.exe` telepítőt a [Releases](../../releases) oldalról.
 2. Futtassa, és válassza ki a nyelvet. Ez lesz a program és a nézetek nyelve is.
 3. Rendszergazdai jog nem szükséges. Rendszergazdaként telepítve a telepítő felajánlja a hálózati szerverhez szükséges tűzfalszabályt is.
 
-Frissítéskor a beállítások megmaradnak.
+Frissítéskor a beállítások megmaradnak. Az 1.x változatról (Pontfelhő Ritkító) frissítve a telepítő a régi indítófájlt és parancsikonokat eltávolítja. Mivel az exe neve megváltozott, a hálózati szerver tűzfalszabályát a frissítés után újra létre kell hozni: rendszergazdai telepítésnél a telepítő felajánlja, egyébként a **Tűzfal / hálózat…** ablakban tehető meg.
 
 ## Használat
 
@@ -68,7 +72,7 @@ Frissítéskor a beállítások megmaradnak.
 4. Válassza ki a formátumot és a kimeneti fájlt, majd **Mentés**.
 5. **STL háló** (nem kötelező, külön fül): adja meg a megengedett eltérést mm-ben. A program ebből és a mért pontsűrűségből állítja be a háló részletességét, kiírja a várható időt, a végén pedig a háromszögszámot és a mért eltérést. Kérésre a modellt az origóba tolja, és méterről milliméterre skálázza. Nagy felhőt csempékre bontva dolgoz fel.
 
-> Felület nélküli önteszt: `PontfelhoRitkito.exe --selftest <bemenet> <kimeneti mappa>` – az eredmény a `selftest.log` fájlba kerül.
+> Felület nélküli önteszt: `PointCloudHoster.exe --selftest <bemenet> <kimeneti mappa>` – az eredmény a `selftest.log` fájlba kerül.
 
 ## Támogatott formátumok
 
@@ -169,7 +173,7 @@ A build lépései:
 3. a nézőoldal összeállítása;
 4. PyInstaller-csomag;
 5. a licencek és közlemények összegyűjtése;
-6. Inno Setup telepítő: `dist\PontfelhoRitkito-Setup-<verzió>.exe`.
+6. Inno Setup telepítő: `dist\PointCloudHoster-Setup-<verzió>.exe`.
 
 Fejlesztés közben a program `python main.py` paranccsal indítható; a nyelv a `PR_LANG=en` környezeti változóval állítható át.
 
@@ -190,7 +194,9 @@ Fejlesztés közben a program `python main.py` paranccsal indítható; a nyelv a
 
 ## Licenc
 
-A Pontfelhő Ritkító **zárt forráskódú, díjmentes szoftver**. Magán- és üzleti célra, tetszőleges számú gépen szabadon használható, és változatlan telepítője díjmentesen továbbadható. A pontos feltételek a telepítőben és a telepítési mappában találhatók (`licenses\FELHASZNALASI_FELTETELEK.txt`, angolul `TERMS_OF_USE.txt`). A programmal előállított eredmények a felhasználót illetik.
+A Point Cloud Hoster **zárt forráskódú, díjmentes szoftver**. Magán- és üzleti célra, tetszőleges számú gépen szabadon használható, és változatlan telepítője díjmentesen továbbadható. A pontos feltételek a telepítőben és a telepítési mappában találhatók (`licenses\FELHASZNALASI_FELTETELEK.txt`, angolul `TERMS_OF_USE.txt`). A programmal előállított eredmények a felhasználót illetik.
+
+**Felelősség:** a program „jelenlegi állapotában”, szavatosság és jótállás nélkül áll rendelkezésre, és a kiadó a jogszabály által megengedett legteljesebb mértékben kizárja a használatából eredő károkért való felelősségét. A program nem hitelesített mérőeszköz: a mérési és feldolgozási eredmények tájékoztató jellegűek, felhasználás előtt független módon ellenőrizni kell őket.
 
 A harmadik féltől származó összetevőkre a saját licencük vonatkozik: lásd [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) és a telepítési mappa `licenses` almappáját.
 
@@ -200,14 +206,14 @@ Copyright © 2026 HuszarosMark.
 
 ## English summary
 
-**Point Cloud Thinner** is a Windows application for cleaning, thinning, meshing and viewing laser-scanned point clouds.
+**Point Cloud Hoster** is a Windows application for cleaning, thinning, meshing and viewing laser-scanned point clouds.
 
 - **Input:** Leica LGSX/LGS, E57, LAS/LAZ, PLY, PTS, PTX, PTG, RCS/RCP, PCD, XYZ/TXT/CSV.
 - **Processing:** density measurement, removal of floating points and sparse noise, grid-based thinning that keeps original points.
-- **Output:** E57, LAS 1.4, LAZ, PLY, PTS, XYZ, CSV (mm, for Siemens NX), STL meshes with a guaranteed tolerance, and self-contained browser views (Potree).
+- **Output:** E57, LAS 1.4, LAZ, PLY, PTS, XYZ, CSV (mm, for Siemens NX), STL meshes with a configurable target tolerance, and self-contained browser views (Potree).
 - **Browser view:** point, distance (with horizontal, vertical and slope components), polyline, height, angle, true 3D area (stretched mesh, with horizontal projection), volume and profile measurements; clipping; MP4 fly-through videos up to 4K / 60 fps.
 - **Network server:** password-protected HTTPS portal for the local network, with server-side processing.
 - **Privacy:** no data is sent to the internet.
 - **Language:** full Hungarian and English user interface, chosen in the installer.
 
-The software is proprietary and free of charge for private and commercial use; see `TERMS_OF_USE.txt` in the installation folder. Download the installer from the [Releases](../../releases) page.
+The software is proprietary and free of charge for private and commercial use; see `TERMS_OF_USE.txt` in the installation folder. It is provided "as is", without warranty; to the fullest extent permitted by law the publisher excludes liability for its use. Measurements are for information only and must be verified independently. Download the installer from the [Releases](../../releases) page.

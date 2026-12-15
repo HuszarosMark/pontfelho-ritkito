@@ -1,7 +1,7 @@
 """Licencek összegyűjtése a telepítőhöz.
 
 Kimenet:
-  dist/PontfelhoRitkito/licenses/      – a beépített összetevők eredeti licencszövegei, valamint a felhasználási
+  dist/PointCloudHoster/licenses/      – a beépített összetevők eredeti licencszövegei, valamint a felhasználási
                                           feltételek és a harmadik felek összetevőinek listája (a programmal együtt)
   build/felhasznalasi_feltetelek.txt   – a telepítő licencoldala (elfogadandó felhasználási feltételek)
   build/jogi_informaciok.txt           – a telepítő „Információ” oldala (harmadik felek összetevői)
@@ -16,15 +16,15 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DIST = ROOT / "dist" / "PontfelhoRitkito"
+DIST = ROOT / "dist" / "PointCloudHoster"
 OUT = DIST / "licenses"
 POT = ROOT / "build" / "potree"
 OWNER = "HuszarosMark"
 YEAR = "2026"
-EFFECTIVE = "2026. december 14."
-EFFECTIVE_EN = "14 December 2026"
+EFFECTIVE = "2026. december 15."
+EFFECTIVE_EN = "15 December 2026"
 
-TERMS = f"""PONTFELHŐ RITKÍTÓ
+TERMS = f"""POINT CLOUD HOSTER
 FELHASZNÁLÁSI FELTÉTELEK (végfelhasználói licencszerződés)
 
 Copyright © {YEAR} {OWNER}
@@ -34,28 +34,50 @@ Kérjük, a telepítés előtt figyelmesen olvassa el. A Szoftver telepítésév
 Ön elfogadja az alábbi feltételeket. Ha nem fogadja el őket, ne telepítse és ne használja a Szoftvert.
 
 
+KIEMELT TÁJÉKOZTATÁS
+   Az alábbi rendelkezések eltérnek a jogszabályok általános szabályaitól, ezért ezekre a Jogosult
+   külön felhívja a figyelmet, és ezeket a Felhasználónak kifejezetten el kell fogadnia (Ptk. 6:78. §):
+   - a Szoftver díjmentes, „jelenlegi állapotában” áll rendelkezésre, szavatosság és jótállás
+     nélkül (9. pont);
+   - a Jogosult a jogszabály által megengedett legteljesebb mértékben kizárja a felelősségét a
+     Szoftver használatából eredő károkért (10. pont);
+   - a mérési és feldolgozási eredmények tájékoztató jellegűek, azokat felhasználás előtt független
+     módon ellenőrizni kell (7. és 8. pont);
+   - a hálózati szerver üzemeltetéséért, biztonságáért és a kezelt adatokért a Felhasználó felel
+     (8. és 12. pont);
+   - a nem fogyasztó Felhasználó megtéríti a Jogosultnak a Felhasználó magatartása miatt harmadik
+     személyek által érvényesített igényekből eredő kárát (11. pont).
+
+
 1. Fogalmak
-   Szoftver: a Pontfelhő Ritkító program, annak telepítőkészlete, frissítései és dokumentációja,
-   a 6. pontban felsorolt, harmadik féltől származó összetevők kivételével.
-   Jogosult: {OWNER}, a Szoftver szerzője és szerzői jogainak jogosultja.
+   Szoftver: a Point Cloud Hoster program (korábbi nevén Pontfelhő Ritkító, angolul Point Cloud
+   Thinner), annak telepítőkészlete, frissítései és dokumentációja, a 6. pontban említett, harmadik
+   féltől származó összetevők kivételével.
+   Jogosult: {OWNER}, a Szoftver szerzője, szerzői jogainak jogosultja és kiadója.
    Felhasználó: minden természetes személy, cég vagy egyéb szervezet, amely a Szoftvert telepíti
    vagy használja.
+   Fogyasztó: a szakmája, önálló foglalkozása vagy üzleti tevékenysége körén kívül eljáró
+   természetes személy.
 
 2. Díjmentes felhasználási jog
    A Jogosult a Felhasználónak díjmentes, nem kizárólagos, területi korlátozás nélküli és határozatlan
    idejű felhasználási jogot ad a Szoftver telepítésére és használatára. A felhasználás magán- és
-   üzleti (kereskedelmi) célra egyaránt, tetszőleges számú számítógépen megengedett.
+   üzleti (kereskedelmi) célra egyaránt, tetszőleges számú számítógépen megengedett. A Jogosult a
+   Szoftverért sem díjat, sem más ellenszolgáltatást nem kér, és a Szoftver útján személyes adatot
+   nem gyűjt.
 
 3. A Felhasználó adatai és eredményei
    A Szoftverrel feldolgozott adatok, valamint az előállított eredmények (például ritkított
    pontfelhők, hálók, nézetek, mérések és videók) a Felhasználót illetik. Ezekre a Jogosult semmilyen
-   jogot nem tart fenn.
+   jogot nem tart fenn, és azok tartalmáért, jogszerűségéért és felhasználásáért nem felel.
 
 4. Továbbadás
    A Szoftver változatlan telepítőkészlete díjmentesen továbbadható, ha a jelen feltételek és a
-   szerzői jogi közlemények változatlanul a telepítőkészlet részei maradnak. A Szoftver díj
+   szerzői jogi közlemények változatlanul a telepítőkészlet részei maradnak. A Szoftverrel készített
+   nézetmappák a bennük lévő megjelenítővel és licencfájlokkal együtt továbbadhatók. A Szoftver díj
    ellenében történő értékesítéséhez, bérbeadásához, más termékbe építve vagy saját néven történő
-   terjesztéséhez a Jogosult előzetes írásbeli engedélye szükséges.
+   terjesztéséhez a Jogosult előzetes írásbeli engedélye szükséges. Aki a Szoftvert továbbadja, a
+   Jogosult nevében nem vállalhat szavatosságot, jótállást vagy egyéb kötelezettséget.
 
 5. Korlátozások
    A Felhasználó nem jogosult
@@ -63,57 +85,120 @@ Kérjük, a telepítés előtt figyelmesen olvassa el. A Szoftver telepítésév
       jogszabály – különösen a szerzői jogról szóló 1999. évi LXXVI. törvény (Szjt.) – vagy a
       6. pontban említett licencek kifejezetten megengedik;
    b) a Szoftverben és a dokumentációban szereplő szerzői jogi, licenc- és védjegyközlemények
-      eltávolítására vagy megváltoztatására.
+      eltávolítására vagy megváltoztatására;
+   c) a Szoftver jogellenes célra vagy harmadik személyek jogait sértő módon történő használatára.
    A jelen feltételekben kifejezetten nem engedett jogokat a Jogosult fenntartja.
 
 6. Harmadik felek összetevői
    A Szoftver nyílt forrású összetevőket tartalmaz (például Potree, Qt for Python, Open3D, NumPy).
-   Ezekre a saját licencük vonatkozik; a listájuk a telepítő következő oldalán, a licencszövegek
+   Ezekre a saját licencük vonatkozik; a listájuk a telepítő „Információ” oldalán, a licencszövegek
    pedig a telepítési mappa „licenses” almappájában találhatók. Ezen összetevőkre a saját
    licencük az irányadó, és a jelen feltételek egyetlen rendelkezése sem korlátozza az azok által
    biztosított jogokat. Az LGPL-3.0 licenc alatti Qt for Python könyvtárak különálló, cserélhető
    fájlokként szerepelnek; a Felhasználó jogosult azokat módosított változatra cserélni, és az
-   ilyen módosítások hibakereséséhez szükséges mértékben a Szoftvert vizsgálni.
+   ilyen módosítások hibakereséséhez szükséges mértékben a Szoftvert vizsgálni. A harmadik felek
+   összetevőiért a Jogosult a 9. és a 10. pont szerint, a saját fejlesztésével azonos módon zárja
+   ki a szavatosságot és a felelősséget.
 
-7. Szavatosság kizárása
-   A Szoftvert a Jogosult díjmentesen, „jelenlegi állapotában” bocsátja rendelkezésre. A Jogosult
-   nem szavatolja, hogy a Szoftver hibamentesen vagy megszakítás nélkül működik, illetve hogy egy
-   adott célra alkalmas. A Szoftver mérési és feldolgozási eredményeinek pontossága (távolság,
-   szög, terület, térfogat, hálópontosság) a bemeneti adatok minőségétől függ. Tervezési, gyártási,
-   építési, hatósági vagy más jogkövetkezménnyel járó döntés előtt a Felhasználó köteles az
-   eredményeket független módon ellenőrizni.
+7. Rendeltetés és a Szoftver lényeges tulajdonságai
+   A Szoftver pontfelhők ritkítására, megtekintésére, hálózati megosztására és tájékoztató jellegű
+   mérésére szolgáló általános célú segédprogram. A Jogosult tájékoztatja a Felhasználót, hogy
+   a) a Szoftver nem hitelesített mérőeszköz, és nem helyettesíti a geodéziai, mérnöki, statikai,
+      igazságügyi vagy más szakértői munkát;
+   b) a ritkítás, a tisztítás és a hálókészítés adatvesztéssel járó, közelítő eljárás: valós
+      részleteket is eltávolíthat vagy megváltoztathat, a kijelzett tűrés és eltérés becslés;
+   c) a mérések (távolság, szög, terület, térfogat) pontossága a bemeneti adatoktól, a pontsűrűségtől
+      és a pontok kijelölésétől függ; a nem sík felületre számolt terület közelítő érték;
+   d) egyes fájlformátumok (különösen az LGSX és az LGS) beolvasása kísérleti jellegű, a gyártó
+      támogatása nélkül készült, és hibás vagy hiányos eredményt adhat;
+   e) a hálózati szerver zárt, megbízható helyi hálózatra készült, nem az internet felőli közvetlen
+      elérésre; alapbeállításban saját, helyi kiadású tanúsítványt használ;
+   f) a Szoftver hibákat és biztonsági réseket tartalmazhat, és váratlanul leállhat.
+   A Szoftver nem használható olyan célra, ahol a hibája halált, testi sérülést, egészségkárosodást
+   vagy súlyos anyagi, illetve környezeti kárt okozhat, így különösen életvédelmi, orvosi,
+   közlekedésbiztonsági, ipari vezérlési vagy egyéb biztonságkritikus rendszerben.
 
-8. Felelősség korlátozása
-   A jogszabályok által megengedett legteljesebb mértékben a Jogosult nem felel a Szoftver
-   használatából vagy használhatatlanságából eredő károkért, így különösen az adatvesztésért, az
-   elmaradt haszonért és a közvetett károkért. A korlátozás nem vonatkozik a szándékosan, a súlyos
-   gondatlansággal vagy bűncselekménnyel okozott, valamint az emberi életet, testi épséget vagy
-   egészséget megsértő szerződésszegésért való felelősségre (Ptk. 6:152. §).
+8. A Felhasználó kötelezettségei
+   A Felhasználó a Szoftvert a saját döntése alapján és a saját kockázatára használja. Köteles
+   a) az eredeti adatairól a használat előtt biztonsági másolatot készíteni, és azt megőrizni;
+   b) az eredményeket tervezési, gyártási, építési, statikai, hatósági, elszámolási vagy más
+      jogkövetkezménnyel, illetve kockázattal járó felhasználás előtt független módon ellenőrizni;
+   c) gondoskodni arról, hogy a feldolgozott és megosztott adatok kezelésére jogosult legyen;
+   d) a hálózati szervert megfelelően beállítani és védeni (jelszó, tűzfal, tanúsítvány, hozzáférések,
+      frissítések), és a hozzáférőket a jelen feltételekről tájékoztatni.
 
-9. Adatvédelem
-   A Szoftver a feldolgozott adatokat kizárólag a Felhasználó számítógépén kezeli, és semmilyen
-   adatot nem továbbít a Jogosultnak vagy harmadik félnek. A hálózati szerver üzemmódban az adatok
-   csak a Felhasználó által beállított hálózaton, a Felhasználó által megadott jelszóval érhetők el.
-   E hozzáférés beállításáért és a hálózat biztonságáért a Felhasználó felel.
+9. Szavatosság és jótállás kizárása
+   A Szoftvert a Jogosult díjmentesen, „jelenlegi állapotában” és „ahogy elérhető” bocsátja
+   rendelkezésre. A jogszabályok által megengedett legteljesebb mértékben a Jogosult kizár minden
+   kifejezett vagy hallgatólagos szavatosságot és jótállást, így különösen azt, hogy a Szoftver
+   hibamentes, pontos, biztonságos, megszakítás nélkül működik, egy adott célra alkalmas, más
+   rendszerekkel összeegyeztethető, vagy hogy használata harmadik személy jogát nem sérti.
+   A Jogosult nem köteles támogatást, karbantartást, hibajavítást vagy frissítést nyújtani, és a
+   Szoftver fejlesztését és terjesztését bármikor, következmények nélkül megszüntetheti.
 
-10. Védjegyek
+10. Felelősség kizárása és korlátozása
+   10.1. A jogszabályok által megengedett legteljesebb mértékben a Jogosult – a jogalaptól (szerződésszegés,
+   szerződésen kívüli károkozás vagy egyéb) függetlenül – nem felel a Szoftver letöltéséből,
+   telepítéséből, használatából, hibájából, eredményeiből vagy használhatatlanságából eredő
+   semmilyen kárért, így különösen
+   a) az adatok elvesztéséért, sérüléséért vagy illetéktelen megismeréséért;
+   b) a hibás vagy pontatlan mérésből, hálóból vagy egyéb eredményből és az ezekre alapozott
+      döntésekből, munkákból, gyártásból vagy kivitelezésből eredő kárért;
+   c) az elmaradt vagyoni előnyért, az üzemszünetért, a hírnév sérelméért, a közvetett és
+      következményi károkért;
+   d) a hálózati szerver beállításából vagy elérhetőségéből, illetve az ahhoz való jogosulatlan
+      hozzáférésből eredő kárért;
+   e) harmadik felek összetevőiből, hardveréből, fájljaiból vagy szolgáltatásaiból eredő kárért.
+   A kizárás a Jogosult gondatlanságára is kiterjed, és akkor is érvényes, ha a Jogosult a kár
+   lehetőségéről tudhatott.
+   10.2. Ha a Jogosult felelőssége jogszabály alapján nem zárható ki, de korlátozható, a Jogosult
+   felelőssége a nem fogyasztó Felhasználóval szemben valamennyi igényre együttesen legfeljebb
+   10 000 Ft (tízezer forint).
+   10.3. A jelen feltételek nem zárják ki és nem korlátozzák azt a felelősséget, amelyet jogszabály
+   szerint nem lehet kizárni vagy korlátozni, így a szándékosan okozott, valamint az emberi életet,
+   testi épséget vagy egészséget megkárosító szerződésszegésért, illetve károkozásért (Ptk. 6:152. §
+   és 6:526. §), továbbá – ha annak feltételei fennállnak – a termékkárért (Ptk. 6:559. §) való
+   felelősséget.
+
+11. Harmadik személyek igényei
+   Ha harmadik személy a Jogosulttal szemben azért érvényesít igényt, mert a nem fogyasztó
+   Felhasználó a Szoftvert vagy annak eredményeit használta, megosztotta, a hálózati szervert
+   üzemeltette, harmadik személy jogát vagy a jelen feltételeket megsértette, a Felhasználó a
+   Jogosultat mentesíti az igény alól, és megtéríti az ebből eredő igazolt kárát és költségeit,
+   az ésszerű jogi költségeket is ideértve. Ez nem vonatkozik arra a kárra, amelyért a Jogosult a
+   10.3. pont alapján felel.
+
+12. Adatvédelem és hálózati szerver
+   A Szoftver a feldolgozott adatokat a Felhasználó számítógépén kezeli, és azokat nem továbbítja a
+   Jogosultnak. A hálózati szerver üzemmódban az adatok a Felhasználó által beállított hálózaton, a
+   Felhasználó által megadott jelszóval érhetők el. A pontfelhők, a képek és a szervernaplók (például
+   IP-címek) személyes adatot tartalmazhatnak; ezek tekintetében az adatkezelő a Felhasználó, és ő
+   felel az adatvédelmi jogszabályok (különösen az (EU) 2016/679 rendelet, GDPR) betartásáért.
+   A Jogosult ezekhez az adatokhoz nem fér hozzá, és sem adatkezelőnek, sem adatfeldolgozónak nem
+   minősül.
+
+13. Védjegyek
    A Leica, a Cyclone és a TruView a Leica Geosystems AG, a Siemens és az NX a Siemens AG vagy
    kapcsolt vállalkozásaik védjegyei. A Szoftver ezeket a neveket kizárólag a fájlformátumok és a
    kompatibilitás megjelölésére használja. A Jogosult ezekkel a társaságokkal nem áll kapcsolatban,
    és a Szoftver nem tartalmaz tőlük származó kódot.
 
-11. A felhasználási jog megszűnése
+14. A felhasználási jog megszűnése
    A felhasználási jog megszűnik, ha a Felhasználó a jelen feltételeket megszegi. Ebben az esetben
-   a Szoftver használatát be kell fejeznie, és a Szoftvert el kell távolítania.
+   a Szoftver használatát be kell fejeznie, és a Szoftvert el kell távolítania. A 3. és a 7–15. pont
+   a felhasználási jog megszűnése után is alkalmazandó.
 
-12. Irányadó jog
+15. Irányadó jog és záró rendelkezések
    A jelen feltételekre a magyar jog, különösen a Polgári Törvénykönyvről szóló 2013. évi V. törvény
-   (Ptk.) és az Szjt. az irányadó. Fogyasztónak minősülő Felhasználó esetén a feltételek nem
-   korlátozzák a fogyasztót kötelező jogszabályok alapján megillető jogokat. Ha a feltételek
-   valamely rendelkezése érvénytelen, az a többi rendelkezés érvényességét nem érinti.
+   (Ptk.) és az Szjt. az irányadó. A nem fogyasztó Felhasználóval fennálló jogvitára a Jogosult
+   lakóhelye vagy székhelye szerinti magyar bíróság kizárólagosan illetékes. Fogyasztónak minősülő
+   Felhasználó esetén a feltételek nem korlátozzák a fogyasztót kötelező jogszabályok alapján
+   megillető jogokat. Ha a feltételek valamely rendelkezése érvénytelen, az a többi rendelkezés
+   érvényességét nem érinti. A Szoftver minden változatára az azzal együtt közzétett feltételek
+   vonatkoznak. A feltételektől eltérni csak a Jogosulttal kötött írásbeli megállapodással lehet.
 """
 
-TERMS_EN = f"""POINT CLOUD THINNER (PONTFELHŐ RITKÍTÓ)
+TERMS_EN = f"""POINT CLOUD HOSTER
 TERMS OF USE (end-user licence agreement)
 
 Copyright © {YEAR} {OWNER}
@@ -126,27 +211,49 @@ This English text is a translation provided for convenience. In the event of any
 the Hungarian version (FELHASZNALASI_FELTETELEK.txt) prevails.
 
 
+IMPORTANT NOTICE
+   The following provisions depart from the general rules of law. The Licensor therefore draws
+   special attention to them, and the User must expressly accept them (section 6:78 of the
+   Hungarian Civil Code):
+   - the Software is free of charge and provided "as is", without any warranty or guarantee
+     (section 9);
+   - to the fullest extent permitted by law, the Licensor excludes its liability for damage arising
+     from the use of the Software (section 10);
+   - measurement and processing results are for information only and must be verified independently
+     before they are relied upon (sections 7 and 8);
+   - the User is responsible for operating and securing the network server and for the data handled
+     (sections 8 and 12);
+   - a User who is not a consumer compensates the Licensor for damage resulting from third-party
+     claims caused by that User's conduct (section 11).
+
+
 1. Definitions
-   Software: the Point Cloud Thinner (Pontfelhő Ritkító) program, its installation package, updates
-   and documentation, excluding the third-party components listed in section 6.
-   Licensor: {OWNER}, the author and copyright holder of the Software.
+   Software: the Point Cloud Hoster program (formerly Pontfelhő Ritkító, in English Point Cloud
+   Thinner), its installation package, updates and documentation, excluding the third-party
+   components referred to in section 6.
+   Licensor: {OWNER}, the author, copyright holder and publisher of the Software.
    User: any natural person, company or other organisation that installs or uses the Software.
+   Consumer: a natural person acting outside their trade, profession or business.
 
 2. Free licence to use
    The Licensor grants the User a free, non-exclusive, worldwide and perpetual licence to install
    and use the Software. Use is permitted for both private and business (commercial) purposes, on
-   any number of computers.
+   any number of computers. The Licensor asks for neither a fee nor any other consideration for the
+   Software, and collects no personal data through it.
 
 3. The User's data and results
    The data processed with the Software and the results produced (for example thinned point
    clouds, meshes, views, measurements and videos) belong to the User. The Licensor reserves no
-   rights in them.
+   rights in them and is not responsible for their content, lawfulness or use.
 
 4. Redistribution
    The unmodified installation package of the Software may be redistributed free of charge,
    provided that these terms and the copyright notices remain unchanged parts of the package.
-   Selling or renting the Software, incorporating it into another product, or distributing it
-   under another name requires the Licensor's prior written permission.
+   View folders created with the Software may be passed on together with the viewer and licence
+   files they contain. Selling or renting the Software, incorporating it into another product, or
+   distributing it under another name requires the Licensor's prior written permission. Anyone
+   passing on the Software may not give any warranty, guarantee or other commitment on behalf of
+   the Licensor.
 
 5. Restrictions
    The User may not
@@ -154,54 +261,112 @@ the Hungarian version (FELHASZNALASI_FELTETELEK.txt) prevails.
       by law – in particular by Hungarian Act LXXVI of 1999 on Copyright (Szjt.) – or by the
       licences referred to in section 6;
    b) remove or alter any copyright, licence or trademark notices in the Software or its
-      documentation.
+      documentation;
+   c) use the Software for unlawful purposes or in a way that infringes the rights of others.
    All rights not expressly granted in these terms are reserved by the Licensor.
 
 6. Third-party components
    The Software contains open-source components (for example Potree, Qt for Python, Open3D,
-   NumPy). These are subject to their own licences; they are listed on the next page of the
-   installer, and the licence texts are in the "licenses" subfolder of the installation folder.
+   NumPy). These are subject to their own licences; they are listed on the "Information" page of
+   the installer, and the licence texts are in the "licenses" subfolder of the installation folder.
    These components are governed by their own licences, and nothing in these terms restricts the
    rights granted by those licences. The Qt for Python libraries licensed under LGPL-3.0 are
    included as separate, replaceable files; the User may replace them with modified versions and
-   may examine the Software to the extent necessary to debug such modifications.
+   may examine the Software to the extent necessary to debug such modifications. The Licensor
+   excludes warranty and liability for third-party components under sections 9 and 10 in the same
+   way as for its own work.
 
-7. Disclaimer of warranty
-   The Software is provided by the Licensor free of charge and "as is". The Licensor does not
-   warrant that the Software will operate without errors or interruption, or that it is fit for a
-   particular purpose. The accuracy of the Software's measurement and processing results
-   (distance, angle, area, volume, mesh accuracy) depends on the quality of the input data. Before
-   making any design, manufacturing, construction, regulatory or other decision with legal
-   consequences, the User must verify the results independently.
+7. Intended use and essential characteristics of the Software
+   The Software is a general-purpose utility for thinning, viewing, sharing on a network and
+   informally measuring point clouds. The Licensor informs the User that
+   a) the Software is not a certified measuring instrument and does not replace surveying,
+      engineering, structural, forensic or other expert work;
+   b) thinning, cleaning and meshing are lossy, approximate procedures: they may remove or alter
+      real details, and the tolerances and deviations displayed are estimates;
+   c) the accuracy of measurements (distance, angle, area, volume) depends on the input data, the
+      point density and the selection of points; the area of a non-planar surface is approximate;
+   d) reading certain file formats (in particular LGSX and LGS) is experimental, was developed
+      without the manufacturer's support, and may give incorrect or incomplete results;
+   e) the network server is intended for a closed, trusted local network, not for direct access from
+      the internet; by default it uses its own, locally issued certificate;
+   f) the Software may contain errors and security vulnerabilities and may stop unexpectedly.
+   The Software must not be used where its failure could cause death, personal injury, damage to
+   health or serious financial or environmental damage, in particular in life-safety, medical,
+   traffic-safety, industrial control or other safety-critical systems.
 
-8. Limitation of liability
-   To the fullest extent permitted by law, the Licensor is not liable for any damage arising from
-   the use of or inability to use the Software, including in particular loss of data, lost profits
-   and indirect damage. This limitation does not apply to liability for breach of contract caused
-   intentionally, by gross negligence or by a criminal act, or causing injury to life, physical
-   integrity or health (section 6:152 of the Hungarian Civil Code).
+8. The User's obligations
+   The User uses the Software by their own decision and at their own risk. The User must
+   a) make and keep a backup copy of the original data before use;
+   b) verify the results independently before using them for design, manufacturing, construction,
+      structural, regulatory, billing or any other purpose with legal consequences or risk;
+   c) ensure that they are entitled to process and share the data concerned;
+   d) configure and protect the network server properly (password, firewall, certificate, access
+      rights, updates) and inform those who are given access of these terms.
 
-9. Data protection
-   The Software processes data exclusively on the User's computer and does not transmit any data
-   to the Licensor or to third parties. In network server mode the data is only accessible on the
-   network configured by the User, with the password set by the User. The User is responsible for
-   configuring this access and for the security of the network.
+9. Exclusion of warranties
+   The Software is provided by the Licensor free of charge, "as is" and "as available". To the
+   fullest extent permitted by law, the Licensor excludes all express and implied warranties and
+   guarantees, in particular that the Software is error-free, accurate or secure, operates without
+   interruption, is fit for a particular purpose, is compatible with other systems, or that its use
+   does not infringe third-party rights.
+   The Licensor is not obliged to provide support, maintenance, corrections or updates, and may
+   discontinue the development and distribution of the Software at any time without consequences.
 
-10. Trademarks
+10. Exclusion and limitation of liability
+   10.1. To the fullest extent permitted by law, and regardless of the legal basis (breach of contract,
+   non-contractual damage or other), the Licensor is not liable for any damage arising from the
+   download, installation, use, defects, results or unavailability of the Software, in particular for
+   a) loss of, damage to or unauthorised disclosure of data;
+   b) damage arising from incorrect or inaccurate measurements, meshes or other results, or from
+      decisions, works, manufacturing or construction based on them;
+   c) lost profits, business interruption, damage to reputation, and indirect or consequential
+      damage;
+   d) damage arising from the configuration or availability of the network server or from
+      unauthorised access to it;
+   e) damage arising from third-party components, hardware, files or services.
+   This exclusion also covers the Licensor's negligence and applies even if the Licensor could have
+   known of the possibility of the damage.
+   10.2. Where the Licensor's liability cannot be excluded by law but can be limited, its total
+   liability towards a User who is not a consumer is limited to HUF 10,000 (ten thousand Hungarian
+   forints) for all claims together.
+   10.3. Nothing in these terms excludes or limits liability that cannot be excluded or limited by
+   law, such as liability for intentional breach or damage and for breach or damage causing injury to
+   life, physical integrity or health (sections 6:152 and 6:526 of the Hungarian Civil Code), and,
+   where its conditions are met, product liability (section 6:559 of the Civil Code).
+
+11. Third-party claims
+   If a third party brings a claim against the Licensor because a User who is not a consumer used or
+   shared the Software or its results, operated the network server, infringed third-party rights or
+   breached these terms, that User shall indemnify the Licensor against the claim and reimburse the
+   resulting proven damage and costs, including reasonable legal costs. This does not apply to damage
+   for which the Licensor is liable under section 10.3.
+
+12. Data protection and network server
+   The Software processes data on the User's computer and does not transmit it to the Licensor. In
+   network server mode the data is accessible on the network configured by the User, with the
+   password set by the User. Point clouds, images and server logs (for example IP addresses) may
+   contain personal data; the User is the controller of such data and is responsible for complying
+   with data protection law, in particular Regulation (EU) 2016/679 (GDPR). The Licensor has no
+   access to this data and is neither a controller nor a processor of it.
+
+13. Trademarks
    Leica, Cyclone and TruView are trademarks of Leica Geosystems AG; Siemens and NX are trademarks
    of Siemens AG or their affiliates. The Software uses these names solely to identify file
    formats and compatibility. The Licensor is not affiliated with these companies, and the
    Software contains no code originating from them.
 
-11. Termination
+14. Termination
    The licence terminates if the User breaches these terms. In that case the User must stop using
-   the Software and remove it.
+   the Software and remove it. Sections 3 and 7 to 15 survive termination of the licence.
 
-12. Governing law
+15. Governing law and final provisions
    These terms are governed by Hungarian law, in particular Act V of 2013 on the Civil Code (Ptk.)
-   and the Copyright Act (Szjt.). Where the User is a consumer, these terms do not limit the rights
-   the consumer is entitled to under mandatory law. If any provision of these terms is invalid,
-   the validity of the remaining provisions is not affected.
+   and the Copyright Act (Szjt.). Disputes with a User who is not a consumer fall under the
+   exclusive jurisdiction of the Hungarian court competent for the Licensor's residence or
+   registered office. Where the User is a consumer, these terms do not limit the rights the consumer
+   is entitled to under mandatory law. If any provision of these terms is invalid, the validity of
+   the remaining provisions is not affected. Each version of the Software is governed by the terms
+   published with it. Any deviation from these terms requires a written agreement with the Licensor.
 """
 
 MP4_MUXER_MIT = """MIT License
@@ -302,13 +467,13 @@ def notices(lang: str, rows: list) -> list[str]:
     """A harmadik felek összetevőinek listája (a telepítő Információ oldala és a licenses mappa)."""
     hu = lang == "hu"
     text = [
-        "PONTFELHŐ RITKÍTÓ" if hu else "POINT CLOUD THINNER (PONTFELHŐ RITKÍTÓ)",
+        "POINT CLOUD HOSTER",
         "HARMADIK FELEK ÖSSZETEVŐI ÉS SZERZŐI JOGI KÖZLEMÉNYEK" if hu else "THIRD-PARTY COMPONENTS AND COPYRIGHT NOTICES",
         "",
     ]
     if hu:
         text += [
-            f"Pontfelhő Ritkító – Copyright © {YEAR} {OWNER}.",
+            f"Point Cloud Hoster – Copyright © {YEAR} {OWNER}.",
             "A Szoftver díjmentesen használható magán- és üzleti célra; a részletes feltételeket a",
             "„Felhasználási feltételek” tartalmazzák (telepítési mappa: licenses\\FELHASZNALASI_FELTETELEK.txt).",
             "",
@@ -318,7 +483,7 @@ def notices(lang: str, rows: list) -> list[str]:
         ]
     else:
         text += [
-            f"Point Cloud Thinner – Copyright © {YEAR} {OWNER}.",
+            f"Point Cloud Hoster – Copyright © {YEAR} {OWNER}.",
             "The Software may be used free of charge for private and business purposes; the detailed terms",
             "are set out in the Terms of Use (installation folder: licenses\\TERMS_OF_USE.txt).",
             "",

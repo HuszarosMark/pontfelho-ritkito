@@ -1,4 +1,4 @@
-/* Pontfelhő Ritkító – videófelvétel a Potree nézőhöz (képernyőfelvétel és útvonalas flyover, MP4 / H.264).
+/* Point Cloud Hoster – videófelvétel a Potree nézőhöz (képernyőfelvétel és útvonalas flyover, MP4 / H.264).
    Csak a 3D-s vásznat veszi fel (a menük és panelek nem kerülnek a videóba). Minden a böngészőben fut. */
 (function () {
 	"use strict";

@@ -1,4 +1,4 @@
-/* Pontfelhő Ritkító – térbeli területmérés.
+/* Point Cloud Hoster – térbeli területmérés.
    A megjelenítő motor eredeti területszámítása csak a vízszintes (X–Y) vetületet adja, ezért függőleges falon
    közel nullát, ferde vagy görbült felületen kevesebbet mér. Itt a kirakott pontok közé kifeszített hálót
    számolunk, és annak a valódi, térbeli felületét adjuk meg:

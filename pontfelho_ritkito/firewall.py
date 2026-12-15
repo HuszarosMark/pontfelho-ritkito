@@ -45,10 +45,11 @@ def build_commands(name: str, mode: str, program: str, port: int, profiles: list
     add.append("profile=" + (",".join(profiles) if profiles else "any"))
     add.append(f"remoteip={remoteip.strip() or 'any'}")
     add.append(f"localip={localip.strip() or 'any'}")
-    add += ["enable=yes", 'description="Pontfelho Ritkito halozati szerver (bejovo HTTP/HTTPS)"']
+    add += ["enable=yes", 'description="Point Cloud Hoster halozati szerver (bejovo HTTP/HTTPS)"']
     return "\r\n".join([
         tr("rem Azonos nevű korábbi szabály törlése"),
         f"{NETSH} advfirewall firewall delete rule name={q(name)} dir=in",
+        f"{NETSH} advfirewall firewall delete rule name={q(netsrv.FW_NAME_OLD)} dir=in",
         tr("rem Bejövő szabály létrehozása"),
         " ".join(add),
         tr("rem Ellenőrzés"),
@@ -135,7 +136,7 @@ class FirewallDialog(QDialog):
         self.bind.addItems(["0.0.0.0"] + addrs + ["127.0.0.1"])
         self.bind.setCurrentText(self.cfg.get("bind") or "0.0.0.0")
         add(tr("Figyelő cím"), self.bind)
-        self.name = QLineEdit(self.cfg.get("fw_name") or "Pontfelho Ritkito szerver")
+        self.name = QLineEdit(self.cfg.get("fw_name") or netsrv.FW_NAME)
         add(tr("Szabály neve"), self.name)
         self.mode = QComboBox()
         for k, t in MODES:
