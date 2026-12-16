@@ -131,6 +131,14 @@ EN = {
     "Automatikus indítás": "Start automatically",
     "Letöltés engedélyezése": "Allow downloads",
     "HTTPS (titkosított kapcsolat)": "HTTPS (encrypted connection)",
+    "Módosított beállítások: az Alkalmazás gombbal lépnek életbe (a szerver újraindul).":
+        "Settings changed: click Apply for them to take effect (the server restarts).",
+    "A szerveren feldolgozás fut vagy várakozik, ez most megszakadna. Folytatod?":
+        "Jobs are running or queued on the server and would be interrupted. Continue?",
+    "A figyelő cím ({0}) nem tartozik ehhez a géphez, ezért nem került mentésre.":
+        "The listening address ({0}) does not belong to this computer, so it was not saved.",
+    "Adj meg egyedi szabálynevet (az „all” minden szabályt érintene).":
+        "Enter a unique rule name (\"all\" would affect every rule).",
     "Indítás": "Start",
     "Leállítás": "Stop",
     "Alkalmazás": "Apply",
@@ -151,7 +159,25 @@ EN = {
     "A hálózati szerver fut.": "The network server is running.",
     "Hálózati szerver indítása a {0}-as porton…": "Starting network server on port {0}…",
     "A figyelő cím megváltozott, a szerver újraindul.": "The listening address has changed; the server will restart.",
-    "A {0}. port foglalt.": "Port {0} is in use.",
+    "A {0}. portot már használja: {1} (PID {2}).": "Port {0} is already used by {1} (PID {2}).",
+    "A {0}. portot a Windows nem engedi használni (lefoglalt tartomány).":
+        "Windows does not allow port {0} to be used (reserved range).",
+    "Szabad például: {0}.": "A free port is, for example, {0}.",
+    "ismeretlen program": "unknown program",
+    "Kevés a szabad memória a szerveren, a feldolgozás nem indult el.":
+        "Not enough free memory on the server; the job was not started.",
+    "A feldolgozás memóriakorlátja nem állítható be.": "The memory limit of the job could not be set.",
+    "Kevés a szabad hely a(z) {0} meghajtón: kb. {1:.1f} GB kell, és {2:.0f} GB tartaléknak "
+    "meg kell maradnia (szabad: {3:.1f} GB).":
+        "Not enough free space on drive {0}: about {1:.1f} GB is needed and {2:.0f} GB must be kept in reserve "
+        "(free: {3:.1f} GB).",
+    "Ilyen nevű szabálya már van egy másik programnak ({0}). Adj meg másik nevet, hogy az ne sérüljön.":
+        "Another program already has a rule with this name ({0}). Enter a different name so that it is not affected.",
+    "Kevés memória": "Low memory",
+    "A beolvasáshoz kb. {0:.0f} GB memória kell, és a gép többi programjának nem maradna elég. "
+    "Ha ezen a gépen más szolgáltatás is fut, az leállhat. Folytatod?":
+        "Loading needs about {0:.0f} GB of memory, which would not leave enough for the other programs. "
+        "If other services run on this computer, they may stop. Continue?",
     "A szerver nem indult el.": "The server did not start.",
     "Szerver figyelő címe: {0}.": "Server listening address: {0}.",
     "Hálózati szerver: ": "Network server: ",

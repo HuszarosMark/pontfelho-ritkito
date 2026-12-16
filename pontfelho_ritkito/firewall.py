@@ -34,6 +34,35 @@ def program_path() -> str:
     return sys.executable
 
 
+def bad_rule_name(name: str) -> bool:
+    """Üres név vagy „all”: a netsh ezzel az ÖSSZES szabályt érintené (a törlés is)."""
+    return name.replace('"', "").strip().lower() in ("", "all")
+
+
+def foreign_rules(name: str) -> list[str]:
+    """Az azonos nevű, de MÁS programhoz tartozó szabályok (a netsh név szerint töröl, ezeket is elvinné)."""
+    import winreg
+    name = name.replace('"', "").strip().lower()
+    out = []
+    try:
+        key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Services\SharedAccess"
+                                                        r"\Parameters\FirewallPolicy\FirewallRules")
+    except OSError:
+        return out
+    with key:
+        for i in range(winreg.QueryInfoKey(key)[1]):
+            val = str(winreg.EnumValue(key, i)[1])
+            f = dict(x.split("=", 1) for x in val.split("|") if "=" in x)
+            if f.get("Name", "").strip().lower() != name or f.get("Dir") != "In":
+                continue
+            app = os.path.basename(f.get("App", "")).lower()
+            ours = f.get("Desc", "").startswith(("Point Cloud Hoster", "Pontfelho Ritkito")) or app in (
+                "pointcloudhoster.exe", "pontfelhoritkito.exe", os.path.basename(program_path()).lower())
+            if not ours:
+                out.append(f.get("App") or f.get("LPort") or "?")
+    return out
+
+
 def build_commands(name: str, mode: str, program: str, port: int, profiles: list[str], remoteip: str,
                    localip: str) -> str:
     q = lambda v: '"' + v.replace('"', "") + '"'   # noqa: E731
@@ -43,13 +72,12 @@ def build_commands(name: str, mode: str, program: str, port: int, profiles: list
     if mode in ("program_port", "program"):
         add.append(f"program={q(program)}")
     add.append("profile=" + (",".join(profiles) if profiles else "any"))
-    add.append(f"remoteip={remoteip.strip() or 'any'}")
-    add.append(f"localip={localip.strip() or 'any'}")
+    add.append(f"remoteip={_ips(remoteip)}")
+    add.append(f"localip={_ips(localip)}")
     add += ["enable=yes", 'description="Point Cloud Hoster halozati szerver (bejovo HTTP/HTTPS)"']
     return "\r\n".join([
         tr("rem Azonos nevű korábbi szabály törlése"),
         f"{NETSH} advfirewall firewall delete rule name={q(name)} dir=in",
-        f"{NETSH} advfirewall firewall delete rule name={q(netsrv.FW_NAME_OLD)} dir=in",
         tr("rem Bejövő szabály létrehozása"),
         " ".join(add),
         tr("rem Ellenőrzés"),
@@ -103,6 +131,11 @@ def query_rule(name: str) -> str:
         return tr('A lekérdezés nem sikerült: {0}').format(ex)
 
 
+def _ips(v: str) -> str:
+    """Címlista a netsh-nak: szóköz nélkül (a „a, b” alakot hibás paraméternek venné)."""
+    return "".join(v.split()) or "any"
+
+
 class _Done(QObject):
     sig = Signal(bool, str)
 
@@ -136,7 +169,8 @@ class FirewallDialog(QDialog):
         self.bind.addItems(["0.0.0.0"] + addrs + ["127.0.0.1"])
         self.bind.setCurrentText(self.cfg.get("bind") or "0.0.0.0")
         add(tr("Figyelő cím"), self.bind)
-        self.name = QLineEdit(self.cfg.get("fw_name") or netsrv.FW_NAME)
+        self.name = QLineEdit(self.cfg.get("fw_name") or netsrv.fw_rule_name(port))
+        self._auto_name = netsrv.fw_rule_name(port)
         add(tr("Szabály neve"), self.name)
         self.mode = QComboBox()
         for k, t in MODES:
@@ -220,7 +254,7 @@ class FirewallDialog(QDialog):
         for w in (self.mode, self.local):
             w.currentTextChanged.connect(lambda *_: self._regen())
         self.local.editTextChanged.connect(lambda *_: self._regen())
-        self.port.valueChanged.connect(lambda *_: self._regen())
+        self.port.valueChanged.connect(self._port_changed)
         for c in self.prof.values():
             c.toggled.connect(lambda *_: self._regen())
         self._done = _Done()
@@ -229,6 +263,12 @@ class FirewallDialog(QDialog):
         self._query()
 
     # -- parancsok
+    def _port_changed(self, port: int):
+        if self.name.text().strip() == self._auto_name:      # a portból képzett név kövesse a portot
+            self.name.setText(netsrv.fw_rule_name(port))
+        self._auto_name = netsrv.fw_rule_name(port)
+        self._regen()
+
     def _params(self):
         return dict(name=self.name.text().strip(), mode=self.mode.currentData(), program=self.program.text().strip(),
                     port=self.port.value(), profiles=[k for k, c in self.prof.items() if c.isChecked()],
@@ -249,13 +289,33 @@ class FirewallDialog(QDialog):
             self._manual = True
             self.lbl_manual.setText(tr("Kézzel módosítva"))
 
-    def _save(self):
+    def _save(self) -> bool:
+        """Ment; hibás figyelő címnél szól, és azt az egy értéket nem menti (False)."""
         p = self._params()
         self.cfg = netsrv.load_config()
-        self.cfg.update(bind=self.bind.currentText().strip() or "0.0.0.0", fw_name=p["name"], fw_mode=p["mode"],
-                        fw_profiles=p["profiles"], fw_remoteip=p["remoteip"].strip() or "any",
-                        fw_localip=p["localip"].strip() or "any")
+        bind = self.bind.currentText().strip() or "0.0.0.0"
+        ok = bind in ("0.0.0.0", "127.0.0.1", self.cfg.get("bind")) or bind in netsrv.local_addresses()
+        self.cfg.update(bind=bind if ok else self.cfg["bind"], fw_mode=p["mode"], fw_profiles=p["profiles"],
+                        fw_name=self.cfg["fw_name"] if bad_rule_name(p["name"])
+                        else "" if p["name"] == self._auto_name else p["name"],
+                        fw_remoteip=_ips(p["remoteip"]), fw_localip=_ips(p["localip"]))
         netsrv.save_config(self.cfg)
+        if not ok:
+            QMessageBox.warning(self, tr("Tűzfal és hálózat"), tr(
+                "A figyelő cím ({0}) nem tartozik ehhez a géphez, ezért nem került mentésre.").format(bind))
+        return ok
+
+    def _name_ok(self) -> bool:
+        if bad_rule_name(self.name.text()):
+            QMessageBox.warning(self, tr("Tűzfal"), tr("Adj meg egyedi szabálynevet (az „all” minden szabályt érintene)."))
+            return False
+        other = foreign_rules(self.name.text())
+        if other:
+            QMessageBox.warning(self, tr("Tűzfal"), tr(
+                "Ilyen nevű szabálya már van egy másik programnak ({0}). Adj meg másik nevet, hogy az ne sérüljön."
+            ).format(", ".join(other[:3])))
+            return False
+        return True
 
     # -- műveletek
     def _query(self):
@@ -269,6 +329,8 @@ class FirewallDialog(QDialog):
 
     def _run(self):
         p = self._params()
+        if not self._manual and not self._name_ok():
+            return
         if not self._manual and not p["profiles"]:
             QMessageBox.warning(self, tr("Tűzfal"), tr("Jelölj be legalább egy hálózati profilt."))
             return
@@ -276,11 +338,14 @@ class FirewallDialog(QDialog):
             if QMessageBox.question(self, tr("Tűzfal"), tr("Nyilvános profil, korlátozás nélküli távoli címek. "
                                     "Folytatod?")) != QMessageBox.Yes:
                 return
-        self._save()
+        if not self._save():
+            return
         self._start(self.cmds.toPlainText(), tr("Végrehajtás"))
 
     def _delete(self):
-        name = self.name.text().strip()
+        if not self._name_ok():
+            return
+        name = self.name.text().replace('"', "").strip()
         if QMessageBox.question(self, tr("Tűzfal"), tr('Törlöd a(z) „{0}” nevű bejövő szabály(oka)t?').format(name)) != QMessageBox.Yes:
             return
         self._start(f'{NETSH} advfirewall firewall delete rule name="{name}" dir=in', tr("Törlés"))
@@ -292,8 +357,8 @@ class FirewallDialog(QDialog):
             self.out.appendPlainText(tr("\n--- Állapot ---\n") + query_rule(self.name.text().strip()))
 
     def accept(self):
-        self._save()
-        super().accept()
+        if self._save():
+            super().accept()
 
     def reject(self):
         self._save()

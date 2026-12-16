@@ -20,7 +20,7 @@ from PySide6.QtGui import QFont, QIcon, QPixmap
 
 from . import core
 from . import server as netsrv
-from . import __version__
+from . import __version__, winsafe
 from .i18n import tr, fmt_n as _fmt_n
 
 SLIDER_MAX = 1000
@@ -110,6 +110,22 @@ class Worker(QObject):
             self.failed.emit(str(ex))
 
 
+class PortSpin(QSpinBox):
+    """Portszám-mező: minden érvényes port beírható, és a görgetés csak akkor állítja, ha a mező aktív
+    (a beállítások lapozásakor ne változzon meg véletlenül)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setRange(1, 65535)
+        self.setFocusPolicy(Qt.StrongFocus)
+
+    def wheelEvent(self, event):
+        if self.hasFocus():
+            super().wheelEvent(event)
+        else:
+            event.ignore()
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -131,6 +147,7 @@ class MainWindow(QMainWindow):
         self._srv_want = False       # a felhasználó szerint fusson-e a hálózati szerver
         self._srv_proc = None
         self._srv_restarts = []
+        self._srv_stale = 0.0        # mióta nem ad életjelet az átvett szerver
         self._quitting = False
         self._tray = None
 
@@ -544,6 +561,7 @@ class MainWindow(QMainWindow):
             if info.point_count == 0:
                 self.msg(tr("A fájlban nincs olvasható pont (nem támogatott változat). Használj E57 formátumot."))
             need, avail = info.point_count * 64, _free_ram()   # ~64 bájt/pont csúcs a beolvasásnál
+            self._need_ram = (f, need)
             if avail and need > avail:
                 self.msg(tr('Figyelem: szükséges memória kb. {0:.0f} GB, szabad {1:.0f} GB.').format(need / 2**30, avail / 2**30))
 
@@ -553,6 +571,13 @@ class MainWindow(QMainWindow):
         path = self.in_path.text().strip()
         if not path or not Path(path).exists():
             QMessageBox.warning(self, tr("Hiányzó fájl"), tr("Válassz ki egy létező bemeneti fájlt."))
+            return
+        known, need = getattr(self, "_need_ram", ("", 0))
+        if known == path and need > winsafe.usable_ram() and QMessageBox.question(
+                self, tr("Kevés memória"),
+                tr("A beolvasáshoz kb. {0:.0f} GB memória kell, és a gép többi programjának nem maradna elég. "
+                   "Ha ezen a gépen más szolgáltatás is fut, az leállhat. Folytatod?").format(need / 2**30),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
 
         def job(progress):
@@ -943,8 +968,7 @@ class MainWindow(QMainWindow):
         g.setHorizontalSpacing(10)
         g.setVerticalSpacing(8)
         g.addWidget(QLabel("Port"), 0, 0)
-        self.srv_port = QSpinBox()
-        self.srv_port.setRange(1024, 65535)
+        self.srv_port = PortSpin()
         self.srv_port.setValue(int(cfg.get("port") or netsrv.DEFAULT_PORT))
         g.addWidget(self.srv_port, 0, 1)
         g.addWidget(QLabel(tr("Jelszó")), 1, 0)
@@ -979,7 +1003,7 @@ class MainWindow(QMainWindow):
         self.b_srv_start.setObjectName("primary")
         self.b_srv_start.clicked.connect(self.start_server)
         self.b_srv_stop = QPushButton(tr("Leállítás"))
-        self.b_srv_stop.clicked.connect(self.stop_server)
+        self.b_srv_stop.clicked.connect(self._stop_clicked)
         b_fw = QPushButton(tr("Tűzfal / hálózat…"))
         b_fw.clicked.connect(self._open_firewall)
         b_tls = QPushButton("HTTPS…")
@@ -990,6 +1014,38 @@ class MainWindow(QMainWindow):
         r.addWidget(b_tls)
         r.addWidget(b_fw)
         cs.addLayout(r)
+        self.lbl_srv_hint = QLabel(tr("Módosított beállítások: az Alkalmazás gombbal lépnek életbe (a szerver újraindul)."))
+        self.lbl_srv_hint.setWordWrap(True)
+        self.lbl_srv_hint.setStyleSheet("color:#b45309")
+        self.lbl_srv_hint.hide()
+        cs.addWidget(self.lbl_srv_hint)
+        self.srv_port.valueChanged.connect(lambda *_: self._server_edited())
+        self.srv_pw.textChanged.connect(lambda *_: self._server_edited())
+        self.srv_lib.textChanged.connect(lambda *_: self._server_edited())
+        for c in (self.srv_auto, self.srv_dl, self.srv_https):
+            c.toggled.connect(lambda *_: self._server_edited())
+
+    def _server_form(self) -> dict:
+        """A felületen beállított értékek (a jelszó nélkül)."""
+        return dict(port=self.srv_port.value(), library=self.srv_lib.text().strip().strip('"').strip(),
+                    allow_download=self.srv_dl.isChecked(), https=self.srv_https.isChecked())
+
+    def _server_edited(self):
+        """Módosítás a kártyán: az automatikus indítás azonnal mentődik, a többi álló szervernél szintén;
+        futó szervernél az Alkalmazás gombbal lép életbe."""
+        cfg = netsrv.load_config()
+        new = dict(cfg, autostart=self.srv_auto.isChecked())
+        if not self._srv_want:
+            new.update(self._server_form())
+        if new != cfg:
+            netsrv.save_config(new)
+        self._update_server_hint()
+
+    def _update_server_hint(self):
+        cfg = netsrv.load_config()
+        form = self._server_form()
+        self.lbl_srv_hint.setVisible(bool(self._srv_pid()) and (
+            bool(self.srv_pw.text()) or any(cfg.get(k) != v for k, v in form.items())))
 
     def _pick_srv_lib(self):
         d = QFileDialog.getExistingDirectory(self, tr("Megosztott mappa"), self.srv_lib.text().strip())
@@ -1017,7 +1073,7 @@ class MainWindow(QMainWindow):
             self._tray.activated.connect(
                 lambda r: self._show_from_tray() if r in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick) else None)
         cfg = netsrv.load_config()
-        if netsrv.server_alive():
+        if netsrv.server_alive() or netsrv.leftover_pid():
             self._srv_want = True        # egy korábbi indításból még fut: átvesszük a felügyeletét
             self.msg(tr("Hálózati szerver: fut."))
         elif cfg.get("autostart") and not netsrv.config_problem(cfg):
@@ -1029,46 +1085,71 @@ class MainWindow(QMainWindow):
         self.raise_()
         self.activateWindow()
 
+    def _confirm_stop(self) -> bool:
+        """Futó feldolgozás mellett a leállítás vagy újraindítás megerősítést kér."""
+        if not (self._srv_pid() and netsrv.jobs_active()):
+            return True
+        return QMessageBox.question(
+            self, tr("Hálózati szerver"),
+            tr("A szerveren feldolgozás fut vagy várakozik, ez most megszakadna. Folytatod?")) == QMessageBox.Yes
+
+    def _stop_clicked(self):
+        if self._confirm_stop():
+            self.stop_server()
+
     def _quit_all(self):
+        if not self._confirm_stop():
+            return
         self._quitting = True
         self.close()
         QApplication.quit()
 
-    def _save_server_config(self) -> str:
+    def _collect_server_config(self) -> tuple[dict, str]:
+        """(új beállítások, hiba): még nem ment, hogy hibánál a futó szerver beállításai érintetlenek maradjanak."""
         cfg = netsrv.load_config()
         pw = self.srv_pw.text()
         if pw:
             if len(pw) < 6:
-                return tr("A jelszó legyen legalább 6 karakter.")
+                return cfg, tr("A jelszó legyen legalább 6 karakter.")
             cfg["pw_salt"], cfg["pw_hash"] = netsrv.hash_password(pw)
-        cfg.update(port=self.srv_port.value(), library=self.srv_lib.text().strip(),
-                   autostart=self.srv_auto.isChecked(), allow_download=self.srv_dl.isChecked(),
-                   https=self.srv_https.isChecked())
-        prob = netsrv.config_problem(cfg)
-        if prob:
-            return prob
-        netsrv.save_config(cfg)
-        self.srv_pw.clear()
-        return ""
+        cfg.update(self._server_form(), autostart=self.srv_auto.isChecked())
+        return cfg, netsrv.config_problem(cfg)
 
     def start_server(self):
         """Indítás, vagy futó szervernél a módosított beállítások alkalmazása (újraindítás)."""
-        prob = self._save_server_config()
+        self.srv_port.interpretText()
+        cfg, prob = self._collect_server_config()
+        port = cfg["port"]
+        # minden ellenőrzés a futó szerver leállítása előtt, hogy hibánál az tovább működjön
+        if not prob:
+            own = {netsrv.read_state().get("pid")} if netsrv.leftover_pid() else set()
+            prob = winsafe.port_error(port, cfg.get("bind") or "0.0.0.0", own)
+        if not prob and cfg.get("https") and cfg.get("tls_mode") == "own":
+            from . import tls
+            try:
+                tls.server_context(cfg)
+            except RuntimeError as ex:
+                prob = str(ex)
         if prob:
             QMessageBox.warning(self, tr("Hálózati szerver"), prob)
             return
-        if self._srv_pid():
-            self._kill_server()
-        port = self.srv_port.value()
-        if not netsrv.port_free(port, netsrv.load_config().get("bind") or "0.0.0.0"):
-            QMessageBox.warning(self, tr("Hálózati szerver"), tr("A {0}. port foglalt.").format(port))
+        if not self._confirm_stop():
             return
+        netsrv.save_config(cfg)
+        self.srv_lib.setText(cfg["library"])
+        self.srv_pw.clear()
+        self._restart_server(port)
+
+    def _restart_server(self, port: int):
+        """A mentett beállításokkal indítja (újra) a szervert."""
+        self._kill_server()
         self._srv_restarts = []
         self._launch_server()
         self.msg(tr('Hálózati szerver indítása a {0}-as porton…').format(port))
         self._update_server_ui()
 
     def _launch_server(self):
+        self._srv_stale = 0.0
         st = netsrv.state_path()
         st.unlink(missing_ok=True)
         self._srv_want = True
@@ -1077,10 +1158,10 @@ class MainWindow(QMainWindow):
         self._srv_started = time.time()
 
     def _kill_server(self):
-        pid = self._srv_pid()
-        if pid:
-            netsrv.kill_tree(pid)
+        netsrv.kill_ours(netsrv.read_state())
         if self._srv_proc is not None:
+            if self._srv_proc.poll() is None:     # még indul: a saját, nyitott handle-ünk, a pid nem lehet másé
+                winsafe.kill_own(self._srv_proc.pid, winsafe.process_started(self._srv_proc.pid))
             try:
                 self._srv_proc.wait(5)
             except Exception:  # noqa: BLE001
@@ -1092,6 +1173,7 @@ class MainWindow(QMainWindow):
         self._srv_want = False
         self._kill_server()
         self.msg(tr("Hálózati szerver leállítva."))
+        self._server_edited()        # a még nem alkalmazott módosítások is megmaradjanak
         self._update_server_ui()
 
     def _watch_server(self):
@@ -1101,12 +1183,17 @@ class MainWindow(QMainWindow):
             starting = self._srv_proc is not None and self._srv_proc.poll() is None
             if starting and time.time() - getattr(self, "_srv_started", 0) < 20:
                 pass                                     # még indul (szívverés még nincs)
+            elif self._srv_proc is None and netsrv.leftover_pid() \
+                    and time.time() - (self._srv_stale or time.time()) < 20:
+                # átvett szerver friss életjel nélkül (pl. alvás után): előbb várunk rá
+                self._srv_stale = self._srv_stale or time.time()
             elif (self._srv_proc is not None and self._srv_proc.poll() == netsrv.EXIT_CONFIG) \
                     or st.get("state") == "error":
                 self._srv_want = False
                 self._srv_proc = None
                 err = st.get("error") or tr("A szerver nem indult el.")
                 self.msg(tr("Hálózati szerver: ") + err)
+                self._show_if_hidden()
                 QMessageBox.warning(self, tr("Hálózati szerver"), err)
             else:
                 now = time.time()
@@ -1115,14 +1202,22 @@ class MainWindow(QMainWindow):
                     self._srv_want = False
                     self.msg(tr("Hálózati szerver: ismételt leállás, automatikus újraindítás felfüggesztve. "
                              "Napló: ") + str(netsrv.log_path()))
+                    self._show_if_hidden()
                 else:
-                    if self._srv_proc is not None and self._srv_proc.poll() is None:
-                        netsrv.kill_tree(self._srv_proc.pid)
+                    self._kill_server()
                     self.msg(tr("Hálózati szerver: újraindítás…"))
                     self._launch_server()
+        elif self._srv_want:
+            self._srv_stale = 0.0
         self._update_server_ui()
 
+    def _show_if_hidden(self):
+        """Ha a szerver végleg leállt, a tálcaikon eltűnik: a tálcára rejtett ablak ne maradjon elérhetetlen."""
+        if not self.isVisible():
+            self._show_from_tray()
+
     def _update_server_ui(self):
+        self._update_server_hint()
         pid = self._srv_pid()
         cfg = netsrv.load_config()
         self.srv_pw.setPlaceholderText(tr("•••••• (beállítva)") if cfg.get("pw_hash")
@@ -1150,20 +1245,31 @@ class MainWindow(QMainWindow):
 
     def _open_https(self):
         from .https_dialog import HttpsDialog
-        if HttpsDialog(self).exec() and self._srv_pid():
+        before = self._tls_state()
+        HttpsDialog(self).exec()
+        cfg = netsrv.load_config()
+        # új tanúsítványkiadónál a Mégse után is újra kell indulnia: a futó szerver még a régit használja
+        if self._tls_state() != before and self._srv_pid() and cfg.get("https") and self._confirm_stop():
             QMessageBox.information(self, tr("Hálózati szerver"), tr("A HTTPS beállítás megváltozott, a szerver újraindul."))
-            self.start_server()
+            self._restart_server(cfg["port"])
+
+    @staticmethod
+    def _tls_state() -> tuple:
+        from . import tls
+        cfg, ca = netsrv.load_config(), tls.ca_cert_path()
+        return (*(cfg.get(k) for k in ("tls_mode", "tls_cert", "tls_key")), ca.read_bytes() if ca.exists() else b"")
 
     def _open_firewall(self):
         from .firewall import FirewallDialog
         before = netsrv.load_config().get("bind")
         FirewallDialog(self, self.srv_port.value()).exec()
-        after = netsrv.load_config().get("bind")
+        cfg = netsrv.load_config()
+        after = cfg.get("bind")
         if after != before:
             self.msg(tr('Szerver figyelő címe: {0}.').format(after))
-            if self._srv_pid():
+            if self._srv_pid() and self._confirm_stop():
                 QMessageBox.information(self, tr("Hálózati szerver"), tr("A figyelő cím megváltozott, a szerver újraindul."))
-                self.start_server()
+                self._restart_server(cfg["port"])
 
 
 STYLE = """
@@ -1235,6 +1341,7 @@ def apply_style(app: QApplication):
 
 def main():
     import sys
+    winsafe.lower_priority()       # a gépen futó más szolgáltatások kapjanak előnyt
     app = QApplication(sys.argv)
     # a Qt saját szövegei (Igen/Nem/Mégse gombok, szövegmező-menük) a program nyelvén
     from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator

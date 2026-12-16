@@ -140,6 +140,18 @@ The program can serve views to the local network. Set the port, the password and
   - **Local certificate authority** (default): the program creates a local CA that has to be installed once on each client. The download and instructions are at `http://<server>:<port>/tanusitvany`, and the fingerprint can be checked in the HTTPS window. The CA can issue certificates only for the server's name, its own subnet and the local computer. The server certificate is renewed automatically when the IP address changes or before it expires.
   - **Company certificate:** a PEM certificate (with its chain) and a key without a password.
 
+### Running next to other services
+
+The program is designed not to disturb other services on the same computer:
+
+- **Ports:** before starting, it reads the Windows TCP table and refuses any port another program is listening on, on any address. It names that program and suggests a free port. It never connects to the other service and never takes over its port, including on automatic start.
+- **Processes:** it stops only processes it started itself, identified by process ID and creation time.
+- **Resources:** the program, the server and its jobs run at below-normal priority. A server job has a memory limit that leaves at least 15% of RAM (minimum 2 GB) free when it starts, and large temporary and view files are written only if a disk reserve remains. A job that exceeds its limit stops with an error.
+- **Firewall:** each port has its own rule, and the firewall window refuses a rule name that belongs to another program.
+- **Installer:** it does not request a restart and closes only this program's own executables.
+
+Loading a very large cloud in the desktop window has no hard memory limit; the program asks for confirmation if it would leave too little memory. On a production server, process large files as server jobs, or thin them on another computer.
+
 The server is designed for a closed, trusted local network. **Do not expose it directly to the internet.**
 
 ## Privacy and security

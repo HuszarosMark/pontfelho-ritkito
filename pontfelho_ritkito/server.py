@@ -32,6 +32,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
+from . import winsafe
 from .i18n import tr
 
 DEFAULT_PORT = 8765
@@ -71,7 +72,12 @@ def log_path() -> Path:
 
 
 FW_NAME = "Point Cloud Hoster szerver"
-FW_NAME_OLD = "Pontfelho Ritkito szerver"   # 2.0 előtti szabálynév
+FW_NAMES_OLD = (FW_NAME, "Pontfelho Ritkito szerver")   # 2.0.1 előtti, port nélküli szabálynevek
+
+
+def fw_rule_name(port: int) -> str:
+    """Portonként külön szabály: egy másik példány (más felhasználó, más port) szabályát ne írjuk felül."""
+    return f"{FW_NAME} ({port})"
 
 
 def default_config() -> dict:
@@ -80,18 +86,22 @@ def default_config() -> dict:
             # HTTPS: "auto" = saját helyi CA + szervertanúsítvány, "own" = megadott PEM fájlok (tls.py)
             "https": True, "tls_mode": "auto", "tls_cert": "", "tls_key": "",
             # tűzfal-szabály (a felület Tűzfal ablaka állítja)
-            "fw_name": FW_NAME, "fw_mode": "program_port", "fw_profiles": ["domain", "private"],
+            "fw_name": "", "fw_mode": "program_port", "fw_profiles": ["domain", "private"],
             "fw_remoteip": "LocalSubnet", "fw_localip": "any"}
 
 
 def load_config(path: Path | None = None) -> dict:
     cfg = default_config()
     try:
-        cfg.update(json.loads((path or config_path()).read_text(encoding="utf-8")))
+        data = json.loads((path or config_path()).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        pass
-    if cfg.get("fw_name") == FW_NAME_OLD:
-        cfg["fw_name"] = FW_NAME
+        data = {}
+    if isinstance(data, dict):   # sérült vagy kézzel elrontott érték helyett az alapértelmezés marad
+        cfg.update({k: v for k, v in data.items() if k not in cfg or type(v) is type(cfg[k])})
+    if not 1 <= cfg["port"] <= 65535:
+        cfg["port"] = DEFAULT_PORT
+    if cfg.get("fw_name") in FW_NAMES_OLD:
+        cfg["fw_name"] = ""          # üres: a portból képzett név
     return cfg
 
 
@@ -119,7 +129,7 @@ def config_problem(cfg: dict) -> str:
     if not cfg.get("pw_hash"):
         return tr("Adj meg jelszót.")
     lib = cfg.get("library") or ""
-    if not lib or not Path(lib).is_dir():
+    if not lib or not Path(lib).is_absolute() or not Path(lib).is_dir():
         return tr("Válassz létező megosztott mappát.")
     if not 1 <= int(cfg.get("port", 0)) <= 65535:
         return tr("Érvénytelen port.")
@@ -147,51 +157,30 @@ def local_addresses() -> list[str]:
     return sorted(i for i in ips if not i.startswith(("127.", "169.254.")))
 
 
-def port_free(port: int, bind: str = "0.0.0.0") -> bool:
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        s.bind((bind or "0.0.0.0", port))
-        return True
-    except OSError:
-        return False
-    finally:
-        s.close()
-
-
 # ---------------------------------------------------------------------------- folyamatok
 def pid_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    k = ctypes.windll.kernel32
-    h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
-    if not h:
-        return False
-    code = ctypes.c_ulong()
-    k.GetExitCodeProcess(h, ctypes.byref(code))
-    k.CloseHandle(h)
-    return code.value == 259  # STILL_ACTIVE
+    return winsafe.process_started(pid) != 0
 
 
-def process_image(pid: int) -> str:
-    """A folyamat exe-jének teljes útja ('' ha nem kérdezhető le)."""
-    k = ctypes.windll.kernel32
-    h = k.OpenProcess(0x1000, False, pid)
-    if not h:
-        return ""
+def is_ours(rec: dict) -> bool:
+    """A feljegyzett folyamat él-e, és valóban az-e, amit elindítottunk (a pid közben másé is lehet).
+    A létrehozás ideje nélküli (2.0.1 előtti) feljegyzésnél az exe teljes útjának kell egyeznie."""
     try:
-        buf = ctypes.create_unicode_buffer(1024)
-        n = ctypes.c_ulong(len(buf))
-        if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
-            return buf.value
-        return ""
-    finally:
-        k.CloseHandle(h)
+        pid = int(rec.get("pid") or 0)
+    except (TypeError, ValueError):
+        return False
+    now = winsafe.process_started(pid)
+    if not now:
+        return False
+    if rec.get("started_ft"):
+        return rec["started_ft"] == now
+    return os.path.normcase(winsafe.process_image(pid)) == os.path.normcase(sys.executable)
 
 
-def kill_tree(pid: int) -> None:
-    if pid_alive(pid):
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True,
-                       creationflags=subprocess.CREATE_NO_WINDOW)
+def kill_ours(rec: dict) -> None:
+    """Leállítja a feljegyzett saját folyamatot és a gyerekeit; ha a pid már nem a miénk, nem tesz semmit."""
+    if is_ours(rec):
+        winsafe.kill_own(int(rec["pid"]), winsafe.process_started(int(rec["pid"])))
 
 
 def self_command(*args: str) -> list[str]:
@@ -212,8 +201,23 @@ def read_state() -> dict:
 def server_alive(st: dict | None = None) -> bool:
     """Fut-e a szerverfolyamat (friss szívverés és élő folyamat)."""
     st = read_state() if st is None else st
-    return bool(st.get("pid")) and st.get("state") == "running" and pid_alive(int(st["pid"])) \
+    return bool(st.get("pid")) and st.get("state") == "running" and is_ours(st) \
         and time.time() - float(st.get("beat", 0)) < HEARTBEAT_SEC * 5
+
+
+def leftover_pid() -> int:
+    """Élő szerverfolyamat, amelynek a szívverése elavult (pl. a gép most ébredt alvásból, vagy a szerver lefagyott)."""
+    st = read_state()
+    return int(st["pid"]) if st.get("state") == "running" and is_ours(st) else 0
+
+
+def jobs_active() -> bool:
+    """Van-e futó vagy várakozó feldolgozás a szerveren."""
+    try:
+        jobs = json.loads((config_dir() / "munkak" / "munkak.json").read_text(encoding="utf-8"))
+        return any(j.get("state") in ("running", "queued") for j in jobs)
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
 
 
 def _log(msg: str) -> None:
@@ -260,9 +264,8 @@ class JobQueue:
             self.jobs = []
         for j in self.jobs:   # egy előző futásból ottmaradt munkák
             if j["state"] in ("running", "queued"):
-                pid = int(j.get("pid") or 0)
-                if pid and pid_alive(pid) and Path(process_image(pid)).name.lower() == Path(sys.executable).name.lower():
-                    kill_tree(pid)
+                if j.get("started_ft"):      # csak az igazolhatóan saját, ottmaradt feldolgozás
+                    kill_ours(j)
                 j["state"], j["message"] = "error", tr("Megszakadt (a szerver újraindult).")
         self.jobs = self.jobs[-50:]
         self._save()
@@ -304,7 +307,7 @@ class JobQueue:
             for j in self.jobs:
                 if j["id"] == jid and j["state"] in ("queued", "running"):
                     if j["state"] == "running" and j.get("pid"):
-                        kill_tree(int(j["pid"]))
+                        kill_ours(j)
                     j["state"], j["message"], j["finished"] = "cancelled", tr("Megszakítva."), time.time()
                     self._save()
                     return True
@@ -314,7 +317,7 @@ class JobQueue:
         with self.lock:
             for j in self.jobs:
                 if j["state"] == "running" and j.get("pid"):
-                    kill_tree(int(j["pid"]))
+                    kill_ours(j)
 
     def _loop(self):
         while True:
@@ -341,7 +344,8 @@ class JobQueue:
                 p = subprocess.Popen(self_command("--job", str(specf)), creationflags=flags,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 self.procs[nxt["id"]] = p
-                nxt.update(state="running", pid=p.pid, message=tr("Indul…"), started=time.time())
+                nxt.update(state="running", pid=p.pid, started_ft=winsafe.process_started(p.pid),
+                           message=tr("Indul…"), started=time.time())
                 self._save()
                 return
             # a futó munka állapota
@@ -352,7 +356,7 @@ class JobQueue:
             except (OSError, ValueError):
                 st = {}
             p = self.procs.get(running["id"])
-            ended = p.poll() is not None if p else not pid_alive(int(running.get("pid") or 0))
+            ended = p.poll() is not None if p else not is_ours(running)
             if st.get("state") in ("done", "error") or ended:
                 if st.get("state") == "done":
                     running["state"], running["progress"] = "done", 1.0
@@ -391,6 +395,7 @@ def run_job(spec_file: str) -> int:
 
     try:
         write("running", 0.0, tr("Programkönyvtárak betöltése…"), True)
+        winsafe.limit_this_process()      # a gépen futó más szolgáltatásoknak is maradjon memória
         from . import core
         pc = core.load_cloud(spec["source"], 1, stage(0.0, 0.35))
         write("running", 0.35, tr("Pontsűrűség mérése…"), True)
@@ -409,6 +414,7 @@ def run_job(spec_file: str) -> int:
             pc = core.voxel_downsample(pc, voxel)
             notes.append(tr('ritkítva: {0} pont ({1:.1f} mm)').format(_n(len(pc)), voxel * 1000))
         if spec.get("export_path"):
+            winsafe.check_disk(Path(spec["export_path"]).parent, len(pc) * 80)
             core.export_cloud(pc, spec["export_path"], stage(0.52, 0.6))
             notes.append(tr("export: ") + Path(spec["export_path"]).name)
         core.export_potree(pc, spec["out"], spec["title"], stage(0.6, 0.99))
@@ -820,6 +826,9 @@ def _plain_http(sock: socket.socket, cfg: dict) -> None:
                   + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
             sock.sendall(hdr.encode("latin-1") + (body if parts[0] != "HEAD" else b""))
         elif host:
+            port = int(cfg.get("port") or 0)
+            if not re.search(r":\d+$", host) and port not in (0, 443):
+                host += f":{port}"       # a 80-as portnál a böngésző a Host fejlécben nem küldi a portot
             body = tr("Ez a szerver csak HTTPS-en érhető el.").encode("utf-8")
             sock.sendall((f"HTTP/1.1 301 Moved Permanently\r\nLocation: https://{host}{target}\r\n"
                           f"Content-Type: text/plain; charset=utf-8\r\nContent-Length: {len(body)}\r\n"
@@ -832,10 +841,11 @@ def _plain_http(sock: socket.socket, cfg: dict) -> None:
 
 def run_server(cfg_file: str | None = None) -> int:
     """A szerverfolyamat (``--server``). Csak a leállításig (kill) fut."""
+    winsafe.lower_priority()      # a gépen futó más szolgáltatások kapjanak előnyt
     cfg = load_config(Path(cfg_file) if cfg_file else None)
 
     def state(**kw):
-        st = {"pid": os.getpid(), "port": cfg.get("port"), "beat": time.time(), **kw}
+        st = {"pid": os.getpid(), "started_ft": winsafe.process_started(os.getpid()), "port": cfg.get("port"), "beat": time.time(), **kw}
         try:
             tmp = state_path().with_suffix(".tmp")
             tmp.write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
@@ -858,8 +868,22 @@ def run_server(cfg_file: str | None = None) -> int:
             _log(msg + "\n" + traceback.format_exc())
             state(state="error", error=msg)
             return EXIT_CONFIG
+    # Automatikus indításnál és újraindításnál is: foglalt portra soha nem ülünk rá (a Windows egy konkrét címen
+    # engedné, és elvennénk a másik szolgáltatás forgalmát). Az épp leálló saját szerverre pár másodpercet várunk.
+    bind = cfg.get("bind") or "0.0.0.0"
+    msg = winsafe.port_error(port, bind)
+    for _ in range(6):
+        if not msg or not any(os.path.normcase(winsafe.process_image(p)) == os.path.normcase(sys.executable)
+                              for _a, p in winsafe.port_conflicts(port, bind)):
+            break
+        time.sleep(0.5)
+        msg = winsafe.port_error(port, bind)
+    if msg:
+        state(state="error", error=msg)
+        _log(msg)
+        return EXIT_CONFIG
     try:
-        httpd = _Server((cfg.get("bind") or "0.0.0.0", port), Handler)
+        httpd = _Server((bind, port), Handler)
     except OSError as ex:
         msg = tr('A {0}-as port foglalt vagy nem használható ({1}). Válassz másik portot.').format(port, ex.strerror or ex)
         state(state="error", error=msg)
@@ -876,9 +900,19 @@ def run_server(cfg_file: str | None = None) -> int:
     _log(f"szerver indult: {scheme}, port {port}, mappa {cfg['library']}")
 
     def beat():
+        b = cfg.get("bind") or "0.0.0.0"
+        known, checked = local_addresses(), time.time()
         while True:
-            b = cfg.get("bind") or "0.0.0.0"
-            state(state="running", bind=b, addresses=local_addresses() if b == "0.0.0.0" else [b], **extra)
+            addrs = local_addresses()
+            state(state="running", bind=b, addresses=addrs if b == "0.0.0.0" else [b], **extra)
+            # a saját tanúsítvány megújítása futás közben is (új IP-cím, naponta a lejárat miatt)
+            if ctx and cfg.get("tls_mode") != "own" and (addrs != known or time.time() - checked > 86400):
+                known, checked = addrs, time.time()
+                try:
+                    httpd.ssl_ctx = tls.server_context(cfg)
+                    extra["ca_fp"] = tls.fingerprint(tls.ca_cert_path())
+                except Exception:  # noqa: BLE001
+                    _log("tanúsítvány megújítása sikertelen:\n" + traceback.format_exc())
             time.sleep(HEARTBEAT_SEC)
 
     threading.Thread(target=beat, daemon=True).start()

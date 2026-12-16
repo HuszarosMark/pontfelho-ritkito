@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 import numpy as np
+from . import winsafe
 from .i18n import tr, fmt_n, LANG
 
 # A nehéz modulokat a fő szálon, induláskor töltjük be (szálbeli import a PySide-dal ütközhet).
@@ -196,6 +197,7 @@ def load_cloud(path: str, step: int = 1, progress: ProgressCb = None) -> PointCl
 
 
 def _load_via_helper(path: str, step: int, p) -> PointCloud:
+    winsafe.check_disk(tempfile.gettempdir(), os.path.getsize(path) * 4)     # kibontott köztes fájl
     fd, tmp = tempfile.mkstemp(suffix=".pclb")
     os.close(fd)
     try:
@@ -861,6 +863,8 @@ def export_potree(pc: PointCloud, outdir: str, title: str = "", progress: Progre
         shutil.rmtree(old, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
     title = title or out.name
+    winsafe.check_disk(tempfile.gettempdir(), len(pc) * 40)      # ideiglenes LAS
+    winsafe.check_disk(out, len(pc) * 60)
 
     tmpdir = Path(tempfile.mkdtemp(prefix="potree_"))
     try:

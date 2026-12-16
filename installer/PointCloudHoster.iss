@@ -1,7 +1,7 @@
 ; Inno Setup telepítő – Point Cloud Hoster
 ; a menükben és ablakokban nyelvenként: {cm:AppName}
 #define AppName "Point Cloud Hoster"
-#define AppVersion "2.0.0"
+#define AppVersion "2.0.1"
 #define AppExe "PointCloudHoster.exe"
 
 [Setup]
@@ -29,6 +29,12 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 WizardStyle=modern
 DisableProgramGroupPage=yes
+; éles szerveren: csak a saját programunkat zárhatja be, más szolgáltatást nem, és újraindítást sem kér
+CloseApplications=yes
+CloseApplicationsFilter={#AppExe},PontfelhoRitkito.exe,PontfelhoNezo.exe,LgsxReader.exe,PotreeConverter.exe
+RestartApplications=no
+RestartIfNeededByRun=no
+AlwaysRestart=no
 
 [Languages]
 Name: "hungarian"; MessagesFile: "compiler:Languages\Hungarian.isl"; LicenseFile: "..\build\licenc_es_tajekoztato.txt"; InfoBeforeFile: "..\build\jogi_informaciok.txt"
@@ -93,13 +99,14 @@ Filename: "{app}\language.ini"; Section: "app"; Key: "lang"; String: "{language}
 Type: files; Name: "{app}\language.ini"
 
 [Run]
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Pontfelho Ritkito szerver"""; Flags: runhidden; Tasks: firewall
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Point Cloud Hoster szerver"""; Flags: runhidden; Tasks: firewall
+; csak az EBBEN a mappában lévő programra szóló szabály törlődik, más példányé nem
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Pontfelho Ritkito szerver"" dir=in program=""{app}\PontfelhoRitkito.exe"""; Flags: runhidden; Tasks: firewall
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Point Cloud Hoster szerver"" dir=in program=""{app}\{#AppExe}"""; Flags: runhidden; Tasks: firewall
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Point Cloud Hoster szerver"" dir=in action=allow protocol=TCP program=""{app}\{#AppExe}"" profile=private,domain enable=yes"; Flags: runhidden; Tasks: firewall
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{cm:AppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Point Cloud Hoster szerver"""; Flags: runhidden; RunOnceId: "fwdel"; Check: IsAdminInstallMode
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Point Cloud Hoster szerver"" dir=in program=""{app}\{#AppExe}"""; Flags: runhidden; RunOnceId: "fwdel"; Check: IsAdminInstallMode
 
 [Code]
 var
